@@ -1,4 +1,5 @@
 'use client';
+import { AssistantWidget } from './assistant-widget';
 import { detailHref } from '@/lib/routes';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -101,6 +102,7 @@ export function StaffShell({ children }: { children: React.ReactNode }) {
       {loadError && <div className="banner warn"><Icon name="alert" size={15} />{loadError}</div>}
       <main className="content">{children}</main>
     </div>
+    <AssistantWidget />
   </div>;
 }
 

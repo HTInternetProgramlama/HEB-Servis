@@ -22,6 +22,7 @@ export default function SettingsPage() {
   // Kaydedilmemiş görünüm canlı önizlenir; sayfadan çıkınca kayıtlı görünüme dönülür.
   useEffect(() => { previewBranding(brandDirty ? normalizeBranding(s.branding) : null) }, [brandDirty, s.branding]);
   useEffect(() => () => previewBranding(null), []);
+  useEffect(() => { if (new URLSearchParams(location.search).get('sekme') === 'gorunum') setTab('appearance') }, []);
   if (!can(actor, 'settings.write')) return <Empty icon="lock" title="Bu sayfa yalnız yöneticiye açıktır" />;
   const dirty = JSON.stringify(s) !== JSON.stringify(state.settings);
   const save = () => submit(() => run((st, a) => updateSettings(st, a, s), 'Servis ayarları güncellendi'));

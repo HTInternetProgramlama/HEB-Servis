@@ -10,6 +10,7 @@ import { generateTechnicalDraft, type Suggestion, type TechnicalInput } from '..
 import { maskPersonal } from '../privacy';
 import { isHex, parseThemeRequest } from '../branding';
 import { deliveryInfo, isUrgent } from '../delivery';
+import { allowedRoute, guideContext, siteMap } from '../assistant';
 import type { Actor } from '../types';
 
 const CLAUDE_MODEL = 'claude-opus-5-5';
@@ -24,6 +25,7 @@ export function budgetLimit(value: string | undefined, fallback: number) {
 const DAILY_LIMIT = budgetLimit(process.env.AI_DAILY_LIMIT, 20);
 const MONTHLY_TOKENS = budgetLimit(process.env.AI_MONTHLY_TOKEN_LIMIT, 1_500_000);
 const THEME_DAILY = 8;
+const GUIDE_DAILY = 150; // sohbet balonu: tüm firma için günlük model çağrısı tavanı
 const AI_ENGINES = "engine in ('claude','deepseek')";
 
 const Draft = z.object({
@@ -364,10 +366,35 @@ async function theme(actor: Actor, text: unknown) {
   return { patch, note: d.note.slice(0, 200), engine: out.engine, ai: true };
 }
 
+/* ───────── 5) Site asistanı (sohbet balonu) ─────────
+   Hazır niyetler tarayıcıda ücretsiz çözülür; buraya yalnız anlaşılamayan sorular gelir.
+   Model yalnız rolün site haritasındaki bir adrese yönlendirebilir; cevap ~200 token ile sınırlı. */
+const GuideOut = z.object({
+  answer: z.string().describe('Kullanıcıya 1-3 kısa cümlelik Türkçe cevap. Bilmediğin veriyi uydurma.'),
+  route: z.string().nullable().describe('Uygunsa site haritasından TEK bir adres (aynen), yoksa null.'),
+  label: z.string().describe('Yönlendirme düğmesi metni, en fazla 4 kelime; route null ise boş.'),
+});
+async function guide(actor: Actor, text: unknown) {
+  if (typeof text !== 'string' || text.trim().length < 2 || text.length > 300) return fail(400, 'Mesaj 2-300 karakter olmalı.');
+  if (await featureToday('guide') >= GUIDE_DAILY) return { answer: 'Asistanın bugünkü yapay zekâ kotası doldu. Aşağıdaki hazır seçenekleri kullanabilirsiniz.', ai: false, engine: 'Yerel' };
+  const { state } = await readState();
+  const scoped = visibleState(state, actor);
+  const map = siteMap(actor.role);
+  const names = [...state.customers.filter(c => scoped.customers.some(x => x.id === c.id)).map(c => c.name), ...state.users.map(u => u.name)];
+  const roleName = { admin: 'yönetici', advisor: 'servis danışmanı', technician: 'teknisyen', customer: 'müşteri' }[actor.role];
+  const out = await callModel(actor, 'guide',
+    `${state.settings.company.name} oto servis yazılımının site içi yardımcısısın. Kullanıcı: ${roleName}. Kısa, net, Türkçe cevap ver; kullanıcıyı doğru ekrana yönlendir. Fiyat, tarih veya kayıt bilgisi uydurma; bilmiyorsan ilgili ekrana yönlendir. Site haritası (adres — ekran):\n${map.map(m => `${m.href} — ${m.title}`).join('\n')}`,
+    `Durum: ${guideContext(scoped, actor)}\nSoru: «${maskPersonal(text.slice(0, 300), names)}»`, GuideOut, 200);
+  if (!out.ok) return { answer: 'Şu an yapay zekâya ulaşamadım. Aşağıdaki hazır seçeneklerden birini deneyin.', ai: false, engine: 'Yerel', notice: out.notice };
+  const route = allowedRoute(actor.role, out.data.route) ? out.data.route! : null;
+  return { answer: out.data.answer.slice(0, 500), action: route ? { href: route, label: (out.data.label || map.find(m => m.href === route)!.title).slice(0, 40) } : undefined, ai: true, engine: out.engine };
+}
+
 export async function assist(actor: Actor, body: Record<string, unknown>) {
   if (body.task === 'ask') return ask(actor, body.question);
   if (body.task === 'message') return message(actor, body);
   if (body.task === 'explain') return explain(actor, body.jobId);
   if (body.task === 'theme') return theme(actor, body.text);
+  if (body.task === 'guide') return guide(actor, body.text);
   return fail(400, 'Geçersiz yapay zekâ görevi.');
 }

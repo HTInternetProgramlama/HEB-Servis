@@ -6,6 +6,7 @@ import { useStore } from '@/components/store';
 import { Loading, Logo } from '@/components/shell';
 import { Icon, type IconName } from '@/components/icons';
 import { initials } from '@/lib/format';
+import { AssistantWidget } from '@/components/assistant-widget';
 import styles from '@/components/customer-portal.module.css';
 
 export default function PortalLayout({ children }: { children: React.ReactNode }) {
@@ -31,6 +32,7 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
       <div className={styles.account}><span className={styles.avatar} aria-hidden="true">{initials(actor.name)}</span><div className={styles.accountName}><small>Hoş geldiniz</small><strong>{actor.name}</strong></div><button className={styles.logout} onClick={() => void logout()} aria-label="Oturumu kapat" title="Oturumu kapat"><Icon name="logout" size={19} /></button></div>
     </div></header>
     <main id="portal-content" className={styles.main} tabIndex={-1}>{children}</main>
+    <AssistantWidget />
     <footer className={styles.footer}><div><strong>{company.name}</strong><span>Aracınızla ilgili her adımda yanınızdayız.</span></div><div className={styles.footerContact}>{company.phone && <a href={`tel:${company.phone.replace(/[^\d+]/g, '')}`}><Icon name="phone" size={15} />{company.phone}</a>}{company.email && <a href={`mailto:${company.email}`}><Icon name="mail" size={15} />{company.email}</a>}</div>{company.address && <p>{company.address}</p>}</footer>
   </div>;
 }

@@ -8,6 +8,7 @@
     "start": "next start --hostname 127.0.0.1 --port 3001",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",
+    "demo:fleet": "tsx scripts/enrich-fleet.ts",
     "test:http": "tsx scripts/http-check.ts",
     "backup": "tsx scripts/backup.ts",
     "db:migrate": "tsx scripts/migrate.ts",

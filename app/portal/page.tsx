@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useApp } from '@/components/store';
 import { Icon, type IconName } from '@/components/icons';
@@ -26,6 +26,7 @@ const dayNames = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cuma
 export default function PortalHome() {
   const { state, actor } = useApp();
   const [book, setBook] = useState<string | null>(null);
+  useEffect(() => { if (new URLSearchParams(location.search).get('randevu') === '1') setBook('') }, []);
   const [allHistory, setAllHistory] = useState(false);
   const view = portalView(state, actor);
   const company = state.settings.company;

@@ -38,6 +38,7 @@ export default function AiPage() {
     { id: 'theme', icon: 'palette', title: 'Görünüm asistanı', sub: 'Logo, renk ve temayı tarifle düzenleyin', ok: can(actor, 'settings.write') },
   ] as { id: Tool; icon: IconName; title: string; sub: string; ok: boolean }[]).filter(t => t.ok), [actor]);
   const [tool, setTool] = useState<Tool>(tools[0]?.id ?? 'technical');
+  useEffect(() => { const t = new URLSearchParams(location.search).get('arac'); if (t && tools.some(x => x.id === t)) setTool(t as Tool) }, [tools]);
   const refresh = () => { fetch('/api/ai/status').then(r => r.ok ? r.json() : null).then(setStatus).catch(() => {}) };
   useEffect(() => {
     refresh();

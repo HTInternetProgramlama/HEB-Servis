@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { ApiError, authenticate, login, logout, mutate, publicBranding, setPassword, snapshot } from '@/lib/server/service';
 import { requestAuth, type RequestAuth } from '@/lib/server/supabase';
 import { signedPhoto, uploadPhoto } from '@/lib/server/photos';
-import { aiStatus, aiUsage, assist, technicalDraft } from '@/lib/server/ai';
+import { aiConfigured, aiStatus, aiUsage, assist, technicalDraft } from '@/lib/server/ai';
 import { RuleError } from '@/lib/rules';
 import { activateCustomerAccess, customerAccessStatus, sendCustomerAccess } from '@/lib/server/customer-access';
 
@@ -23,6 +23,7 @@ async function handle(request: NextRequest, context: { params: Promise<{ path: s
       if (path === 'customer-access') return respond(await customerAccessStatus(actor, request.nextUrl.searchParams.get('customerId')));
       if (path === 'ai/usage') return respond(await aiUsage(actor));
       if (path === 'ai/status') return respond(await aiStatus(actor));
+      if (path === 'ai/available') return respond({ configured: aiConfigured() });
       if (path === 'photos') return respond(await signedPhoto(actor, request.nextUrl.searchParams.get('inspectionId') || ''));
       throw new ApiError(404, 'Uç nokta bulunamadı.');
     }
