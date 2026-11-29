@@ -1,6 +1,9 @@
 'use client';
 import { detailHref } from '@/lib/routes';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { DeliveryStrip, DueBadge, PriorityBadge, useNow } from '@/components/delivery';
+import { byUrgency, deliveryInfo, frameClass, isUrgent } from '@/lib/delivery';
 import { useApp } from '@/components/store';
 import { Card, Empty, PageHeader, Stat, Status } from '@/components/ui';
 import { JobTable } from '@/components/job-table';
@@ -19,7 +22,9 @@ export default function Overview() {
   const c = (id: string) => state.customers.find(x => x.id === id);
   const open = state.jobs.filter(j => openStatuses.includes(j.status));
   const mine = actor.role === 'technician' ? open.filter(j => j.technicianId === actor.userId) : open;
-  const overdue = (j: Job) => j.status !== 'Teslime hazır' && new Date(j.promisedAt).getTime() < Date.now();
+  const now = useNow();
+  const overdue = (j: Job) => deliveryInfo(j, now).tone === 'late';
+  const router = useRouter();
 
   if (actor.role === 'technician') {
     return <>
@@ -45,7 +50,9 @@ export default function Overview() {
   const ready = state.jobs.filter(j => j.status === 'Teslime hazır');
 
   const alerts: { tone: 'bad' | 'warn'; text: React.ReactNode; href: string }[] = [
-    ...open.filter(overdue).map(j => ({ tone: 'bad' as const, text: <><b>{j.no}</b> tahmini teslim süresi geçti ({fmtDate(j.promisedAt)} {fmtTime(j.promisedAt)})</>, href: detailHref('/is-emirleri/detay', j.id) })),
+    ...open.filter(overdue).sort(byUrgency(now)).map(j => ({ tone: 'bad' as const, text: <>{isUrgent(j) && <><PriorityBadge job={j} /> </>}<b>{j.no}</b> teslim {deliveryInfo(j, now).label} ({fmtDate(j.promisedAt)} {fmtTime(j.promisedAt)})</>, href: detailHref('/is-emirleri/detay', j.id) })),
+    ...open.filter(j => deliveryInfo(j, now).tone === 'risk').map(j => ({ tone: 'warn' as const, text: <><b>{j.no}</b> teslime {deliveryInfo(j, now).label}, iş hâlâ “{j.status}”</>, href: detailHref('/is-emirleri/detay', j.id) })),
+    ...open.filter(j => isUrgent(j) && !overdue(j) && deliveryInfo(j, now).tone !== 'risk' && j.status !== 'Teslime hazır').map(j => ({ tone: 'warn' as const, text: <><PriorityBadge job={j} /> <b>{j.no}</b> acil iş · teslim {fmtDate(j.promisedAt, { day: '2-digit', month: '2-digit' })} {fmtTime(j.promisedAt)}</>, href: detailHref('/is-emirleri/detay', j.id) })),
     ...state.appointments.filter(a => a.status === 'Bekliyor').map(a => ({ tone: 'warn' as const, text: <><b>{a.no}</b> randevu talebi onay bekliyor · {fmtDate(a.date)} {a.time}</>, href: '/randevular?tarih=' + a.date })),
     ...open.flatMap(j => j.inspections.filter(i => i.result === 'Acil').length && latestEstimate(j)?.status !== 'Onaylandı' ? [{ tone: 'bad' as const, text: <><b>{j.no}</b> acil bulgu var: {j.inspections.find(i => i.result === 'Acil')!.item}</>, href: detailHref('/is-emirleri/detay', j.id) }] : []),
     ...open.filter(j => j.status === 'Parça bekliyor').map(j => ({ tone: 'warn' as const, text: <><b>{j.no}</b> parça bekliyor</>, href: detailHref('/is-emirleri/detay', j.id) })),
@@ -68,16 +75,19 @@ export default function Overview() {
       <Stat label="Açık bakiye" value={moneyShort(openBalance)} foot="Onaylı iş − tahsilat" href="/tahsilat" />
     </div>
 
+    <DeliveryStrip jobs={state.jobs} onChange={f => router.push('/is-emirleri?teslim=' + f)} />
+
     {open.length > 0 && <section className="garage" aria-label="Atölyedeki araçlar">
       <header><div><h2>Atölye şu an</h2><p>{open.length} araç içeride · {open.filter(j => j.status === 'İşlemde').length} işlemde · {ready.length} teslime hazır</p></div><Link href="/atolye" className="btn sm">Panoya git <Icon name="arrow" size={13} /></Link></header>
-      <div className="garage-lane">{open.slice().sort((a, b) => a.promisedAt.localeCompare(b.promisedAt)).map(j => {
+      <div className="garage-lane">{open.slice().sort(byUrgency(now)).map(j => {
         const veh = v(j.vehicleId);
         const step = openStatuses.indexOf(j.status);
-        return <Link key={j.id} href={detailHref('/is-emirleri/detay', j.id)} className={'bay ' + (overdue(j) ? 'late' : '')}>
+        return <Link key={j.id} href={detailHref('/is-emirleri/detay', j.id)} className={'bay ' + (overdue(j) ? 'late ' : '') + frameClass(j, now)}>
           <div className="bay-art">{veh && <CarImage vehicle={veh} />}</div>
           <div className="bay-info">{veh && <Plate value={veh.plate} size="sm" />}<Status value={j.status} /></div>
-          <strong>{veh ? `${veh.brand} ${veh.model}` : j.no}</strong>
+          <strong>{veh ? `${veh.brand} ${veh.model}` : j.no} <PriorityBadge job={j} /></strong>
           <small>{staffName(state, j.technicianId)} · teslim {fmtDate(j.promisedAt, { day: '2-digit', month: '2-digit' })} {fmtTime(j.promisedAt)}</small>
+          <DueBadge job={j} now={now} />
           <div className="bay-steps" aria-label={`Aşama ${step + 1} / ${openStatuses.length}`}>{openStatuses.map((st, i) => <i key={st} className={i < step ? 'done' : i === step ? 'now' : ''} />)}</div>
         </Link>;
       })}</div>

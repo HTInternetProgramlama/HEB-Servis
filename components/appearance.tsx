@@ -1,0 +1,143 @@
+'use client';
+import { useRef, useState } from 'react';
+import { Button, Card, Field } from './ui';
+import { Icon } from './icons';
+import { BrandLogo } from './brand-logo';
+import { contrast, defaultBranding, LOGO_MAX_CHARS, normalizeBranding, type Branding, type FontChoice, type Radius, type SidebarStyle, type ThemeMode } from '@/lib/branding';
+
+export const presets: { name: string; b: Partial<Branding> }[] = [
+  { name: 'Atölye turuncu', b: { accent: '#d9480f', sidebar: 'açık', radius: 'standart', font: 'modern' } },
+  { name: 'Kurumsal lacivert', b: { accent: '#1e3a8a', sidebar: 'koyu', radius: 'keskin', font: 'sistem' } },
+  { name: 'Zümrüt', b: { accent: '#166534', sidebar: 'açık', radius: 'yuvarlak', font: 'modern' } },
+  { name: 'Bordo prestij', b: { accent: '#8b1e3f', sidebar: 'vurgu', radius: 'standart', font: 'klasik' } },
+  { name: 'Grafit', b: { accent: '#374151', sidebar: 'koyu', radius: 'keskin', font: 'modern' } },
+  { name: 'Elektrik moru', b: { accent: '#6d3fc0', sidebar: 'vurgu', radius: 'yuvarlak', font: 'modern' } },
+];
+
+const modeLabel: Record<ThemeMode, string> = { system: 'Cihaza uy', light: 'Açık', dark: 'Koyu' };
+const sidebarLabel: Record<SidebarStyle, string> = { 'açık': 'Açık', koyu: 'Koyu', vurgu: 'Marka renginde' };
+const radiusLabel: Record<Radius, string> = { keskin: 'Keskin', standart: 'Standart', yuvarlak: 'Yuvarlak' };
+const fontLabel: Record<FontChoice, string> = { modern: 'Modern (Geist)', sistem: 'Sistem', klasik: 'Klasik (serif)' };
+
+function Seg<T extends string>({ value, options, labels, onChange, label }: { value: T; options: T[]; labels: Record<T, string>; onChange: (v: T) => void; label: string }) {
+  return <div className="field"><span className="field-label">{label}</span><div className="seg" role="radiogroup" aria-label={label}>
+    {options.map(o => <button type="button" key={o} role="radio" aria-checked={value === o} className={value === o ? 'active' : ''} onClick={() => onChange(o)}>{labels[o]}</button>)}
+  </div></div>;
+}
+
+/** Görseli tarayıcıda küçültür (en fazla 360×120) ve WebP/PNG veri URL'sine çevirir. SVG de raster'a dönüşür. */
+export async function shrinkLogo(file: File): Promise<string> {
+  if (!/^image\/(png|jpeg|webp|svg\+xml|gif)$/.test(file.type)) throw new Error('PNG, JPEG, WebP veya SVG yükleyin.');
+  if (file.size > 5 * 1024 * 1024) throw new Error('Dosya 5 MB\'tan büyük olamaz.');
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => bad(new Error('Görsel okunamadı.')); i.src = url; });
+    for (const [maxW, maxH, q] of [[360, 120, 0.9], [280, 96, 0.82], [200, 72, 0.75]] as const) {
+      const w0 = img.naturalWidth || 360, h0 = img.naturalHeight || 120;
+      const scale = Math.min(1, maxW / w0, maxH / h0);
+      const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w0 * scale)); c.height = Math.max(1, Math.round(h0 * scale));
+      const ctx = c.getContext('2d'); if (!ctx) throw new Error('Tarayıcı görsel işlemeyi desteklemiyor.');
+      ctx.imageSmoothingQuality = 'high'; ctx.drawImage(img, 0, 0, c.width, c.height);
+      let data = c.toDataURL('image/webp', q);
+      if (!data.startsWith('data:image/webp')) data = c.toDataURL('image/png');
+      if (data.length <= LOGO_MAX_CHARS) return data;
+    }
+    throw new Error('Logo küçültüldükten sonra da çok büyük; daha sade bir görsel deneyin.');
+  } finally { URL.revokeObjectURL(url); }
+}
+
+export function AppearanceEditor({ value, onChange, assistant = true }: { value: Branding | undefined; onChange: (b: Branding) => void; assistant?: boolean }) {
+  const b = normalizeBranding(value);
+  const set = (p: Partial<Branding>) => onChange(normalizeBranding({ ...b, ...p }));
+  const file = useRef<HTMLInputElement>(null);
+  const [logoError, setLogoError] = useState('');
+  const weak = contrast(b.accent, '#ffffff') < 3;
+
+  return <div className="appearance">
+    <div className="appearance-main">
+      <Card title="Logo ve marka adı" sub="Logo yan menüde, giriş sayfasında, müşteri portalında ve yazdırılan servis formunda görünür.">
+        <div className="logo-drop">
+          <div className="logo-preview">{<BrandLogo />}</div>
+          <div className="btn-row">
+            <input ref={file} type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden onChange={async e => {
+              const f = e.target.files?.[0]; e.target.value = ''; if (!f) return; setLogoError('');
+              try { set({ logo: await shrinkLogo(f) }) } catch (err) { setLogoError(err instanceof Error ? err.message : 'Logo yüklenemedi.') }
+            }} />
+            <Button icon="upload" onClick={() => file.current?.click()}>{b.logo ? 'Logoyu değiştir' : 'Logo yükle'}</Button>
+            {b.logo && <Button onClick={() => set({ logo: undefined })}>Logoyu kaldır</Button>}
+          </div>
+          {logoError && <p className="small text-bad" role="alert">{logoError}</p>}
+          <p className="small muted">Şeffaf arka planlı yatay logo en iyi sonucu verir. Görsel tarayıcıda küçültülür (en fazla 360×120 piksel).</p>
+        </div>
+        <Field label="Marka adı" hint="Boş bırakılırsa “HEB Servis” yazar"><input value={b.brandName ?? ''} maxLength={40} placeholder="Ör. Usta Oto Servis" onChange={e => set({ brandName: e.target.value })} /></Field>
+      </Card>
+
+      <Card title="Renk ve tema">
+        <div className="field"><span className="field-label">Hazır görünümler</span>
+          <div className="preset-grid">{presets.map(p => <button type="button" key={p.name} className={'preset ' + (b.accent === p.b.accent && b.sidebar === p.b.sidebar ? 'active' : '')} onClick={() => set(p.b)}>
+            <span className="preset-swatch" style={{ background: p.b.accent }}><i style={{ background: p.b.sidebar === 'koyu' ? '#1b1d21' : p.b.sidebar === 'vurgu' ? p.b.accent : '#f3f1ee' }} /></span>{p.name}
+          </button>)}</div>
+        </div>
+        <div className="grid-2 form mt">
+          <Field label="Vurgu rengi" hint={weak ? 'Bu renk beyaz yazıyla zayıf kalır; düğmelerde koyu yazı kullanılacak.' : 'Düğmeler, bağlantılar ve seçili öğeler'}>
+            <div className="color-pick"><input type="color" value={b.accent} onChange={e => set({ accent: e.target.value })} aria-label="Vurgu rengi seçici" />
+              <input className="mono" value={b.accent} maxLength={7} onChange={e => { const v = e.target.value.trim(); if (/^#[0-9a-f]{6}$/i.test(v)) set({ accent: v }) }} aria-label="Renk kodu" /></div>
+          </Field>
+          <Seg label="Varsayılan tema" value={b.mode} options={['system', 'light', 'dark']} labels={modeLabel} onChange={mode => set({ mode })} />
+          <Seg label="Yan menü" value={b.sidebar} options={['açık', 'koyu', 'vurgu']} labels={sidebarLabel} onChange={sidebar => set({ sidebar })} />
+          <Seg label="Köşeler" value={b.radius} options={['keskin', 'standart', 'yuvarlak']} labels={radiusLabel} onChange={radius => set({ radius })} />
+          <Seg label="Yazı tipi" value={b.font} options={['modern', 'sistem', 'klasik']} labels={fontLabel} onChange={font => set({ font })} />
+        </div>
+        <p className="small muted mt">Kullanıcı kendi cihazında açık/koyu düğmesine basarsa onun seçimi geçerli olur. Değişiklikler kaydetmeden önce bu ekranda önizlenir.</p>
+        <div className="btn-row mt"><Button onClick={() => onChange({ ...defaultBranding, ...(b.logo ? { logo: b.logo } : {}), ...(b.brandName ? { brandName: b.brandName } : {}) })}>Varsayılan renklere dön</Button></div>
+      </Card>
+    </div>
+    <div className="appearance-side">
+      {assistant && <ThemeAssistant onPatch={p => set(p)} />}
+      <Card title="Önizleme">
+        <div className="theme-sample">
+          <div className="ts-side"><BrandLogo /><span className="ts-link active"><Icon name="wrench" size={14} />Atölye panosu</span><span className="ts-link"><Icon name="calendar" size={14} />Randevular</span></div>
+          <div className="ts-body">
+            <div className="btn-row"><button type="button" className="btn primary sm">Kaydet</button><button type="button" className="btn sm">Vazgeç</button></div>
+            <p className="small">Bağlantı örneği: <a href="#onizleme" onClick={e => e.preventDefault()}>iş emri İE-0012</a></p>
+            <div className="btn-row"><span className="tag red">Gecikti</span><span className="tag orange">Acil</span><span className="tag green">Zamanında</span></div>
+          </div>
+        </div>
+      </Card>
+    </div>
+  </div>;
+}
+
+const ideas = ['Lacivert, koyu menü, keskin köşeler', 'Sıcak ve samimi bir aile işletmesi', 'Premium, lüks araç servisi', 'Elektrikli araç uzmanı, çevreci'];
+/** Tarifi görünüme çevirir. Basit tarifler sunucuda yerel kurallarla (ücretsiz) çözülür; gerisi kısa bir model çağrısıdır. */
+export function ThemeAssistant({ onPatch }: { onPatch: (p: Partial<Branding>) => void }) {
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [out, setOut] = useState<{ note: string; engine: string; ai: boolean; notice?: string } | null>(null);
+  const [error, setError] = useState('');
+  const go = async (t = text) => {
+    if (t.trim().length < 3) return;
+    setText(t); setBusy(true); setError(''); setOut(null);
+    try {
+      const r = await fetch('/api/ai/assist', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ task: 'theme', text: t }) });
+      const d = await r.json(); if (!r.ok) throw new Error(d.error || 'İstek tamamlanamadı.');
+      if (d.patch && Object.keys(d.patch).length) onPatch(d.patch);
+      setOut(d);
+    } catch (e) { setError(e instanceof Error ? e.message : 'İstek tamamlanamadı.') } finally { setBusy(false) }
+  };
+  return <Card title="Yapay zekâ ile tarif et" sub="İstediğiniz görünümü kendi cümlenizle yazın; önizlemeye uygulanır, kaydetmeden kalıcı olmaz.">
+    <form className="ask-box" onSubmit={e => { e.preventDefault(); void go() }}>
+      <Icon name="sparkle" size={17} />
+      <input value={text} onChange={e => setText(e.target.value)} maxLength={300} placeholder="Ör. bordo, yuvarlak köşeli, koyu tema" aria-label="Görünüm tarifi" />
+      <Button type="submit" variant="primary" disabled={busy || text.trim().length < 3}>{busy ? '…' : 'Uygula'}</Button>
+    </form>
+    <div className="chips">{ideas.map(x => <button type="button" key={x} className="chip" disabled={busy} onClick={() => void go(x)}>{x}</button>)}</div>
+    {error && <div className="banner bad">{error}</div>}
+    {out && <div className="ai-answer">
+      {out.notice && <div className="banner warn"><Icon name="alert" size={15} />{out.notice}</div>}
+      <div className="ai-meta"><span className={'tag ' + (out.ai ? 'ai' : '')}>{out.ai ? 'Yapay zekâ' : 'Ücretsiz'}</span>{out.engine}</div>
+      <p className="small">{out.note}</p>
+    </div>}
+    <p className="small muted">Renk adları, “koyu tema”, “yuvarlak köşe”, “koyu menü” gibi tarifler model çağrısı yapmadan çözülür.</p>
+  </Card>;
+}

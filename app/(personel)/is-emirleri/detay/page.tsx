@@ -10,6 +10,7 @@ import { Icon } from '@/components/icons';
 import { CarDrawing, Plate } from '@/components/vehicle-identity';
 import { PaymentForm } from '@/components/payment';
 import { ShareSheet } from '@/components/share-sheet';
+import { DeliveryPlan, DueBadge, PriorityBadge } from '@/components/delivery';
 import { estimateMessage } from '@/lib/share';
 import { DamageMap, DeliveryForm, EvaluationForm, FuelGauge, LineForm } from '@/components/forms';
 import {
@@ -52,7 +53,7 @@ function JobDetail() {
 
   return <>
     <PageHeader crumbs={[['İş emirleri', '/is-emirleri'], [job.no]]}
-      title={<span className="title-row"><span className="mono">{job.no}</span><Status value={job.status} /></span>}
+      title={<span className="title-row"><span className="mono">{job.no}</span><Status value={job.status} /><PriorityBadge job={job} /><DueBadge job={job} /></span>}
       sub={<>{serviceName(state, job.serviceId)} · kabul {fmtDateTime(job.createdAt)} · danışman {staffName(state, job.advisorId)}</>}
       actions={<>
         {moves.filter(m => m !== 'İptal').map(m => <Button key={m} variant="primary" onClick={() => doMove(m)}>{m === 'Teslime hazır' && job.status === 'Onay bekliyor' ? 'İşlemsiz teslime hazırla' : m}<Icon name="arrow" size={14} /></Button>)}
@@ -79,6 +80,7 @@ function JobDetail() {
       </div>
 
       <aside className="detail-side">
+        <DeliveryPlan job={job} />
         <Card title="Araç">
           <CarDrawing vehicle={vehicle} />
           <div className="row-between mt"><Plate value={vehicle.plate} /><Link href={detailHref('/araclar/detay', vehicle.id)} className="btn sm link">Araç dosyası</Link></div>
@@ -91,7 +93,7 @@ function JobDetail() {
         <Card title="Sorumlular">
           <KV cols={1} items={[['Servis danışmanı', staffName(state, job.advisorId)], ['Teknisyen', can(actor, 'job.create') && !['Teslim edildi', 'İptal'].includes(job.status)
             ? <select key="t" className="select sm" value={job.technicianId} onChange={e => run((s, a) => reassignJob(s, a, job.id, e.target.value), `${job.no} teknisyeni ${staffName(state, e.target.value)} olarak değiştirildi`, job.no)}>{technicians(state).map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
-            : staffName(state, job.technicianId)], ['Tahmini teslim', fmtDateTime(job.promisedAt)], ...(job.deliveredAt ? [['Teslim', fmtDateTime(job.deliveredAt)] as [string, string]] : [])]} />
+            : staffName(state, job.technicianId)]]} />
         </Card>
         {showMoney && <Card title="Mali özet">
           <dl className="sum">

@@ -42,6 +42,7 @@ Bulut PostgreSQL bağlantısında TLS ve sunucu kimliği doğrulaması açıktı
 | Müşteri ve araç | Kayıt, iletişim, KVKK teyidi, mükerrer telefon/plaka ve VIN kontrolü |
 | Randevu | Servis alanı, mesai ve mola denetimi; onay/iptal; veritabanında çakışma engeli |
 | Araç kabul ve iş emri | Km, yakıt, hasar haritası, eşya, teknisyen ataması ve durum geçmişi |
+| Teslim takibi | Mesai saatine göre tahmini teslim önerisi, Normal/Acil öncelik, geciken/riskli/acil çerçeveleri ve süzgeçleri, gerekçeli teslim planı güncelleme (müşteri portalında görünür) |
 | Kontrol bulguları | Uygun/takip/acil, müşteriye açık/gizli ayrımı, özel fotoğraf yükleme |
 | Teklif | Parça/işçilik, miktar, indirim, KDV, sürümler ve müşteri onayı/ret |
 | Tahsilat ve teslim | Kısmi/tam tahsilat kaydı, tekrar işlem engeli, bakiye ve bakım planı |
@@ -52,6 +53,7 @@ Bulut PostgreSQL bağlantısında TLS ve sunucu kimliği doğrulaması açıktı
 | Rapor ve çıktı | Tarih aralığı, hizmet/teknisyen kırılımı, CSV, A4 servis formu |
 | Teknik ön değerlendirme | Kişisel bilgi almayan kural tabanlı öneriler; teknisyen teyidi |
 | Yönetim | Firma, saatler, hizmetler, personel, katalog, işlem günlüğü ve yedek |
+| Firma görünümü | Logo yükleme (tarayıcıda küçültülür), vurgu rengi, hazır paletler, açık/koyu varsayılan tema, menü stili, köşe ve yazı tipi; yapay zekâ ile tarifle düzenleme; giriş sayfası ve portala da uygulanır |
 
 Para kuruş, miktarlar yüzde birlik tam sayı olarak tutulur; örneğin 1,5 saat = 150.
 
@@ -78,7 +80,7 @@ Yeni Auth hesabı oluşturulup SQL kaydı başarısız olursa bu işlemde oluşt
 
 Asistan araçları (teknik ön değerlendirme, atölyeye soru, müşteri mesajı, teklifi sade anlatma) `lib/server/ai.ts` içinde yalnız sunucuda çalışır. Sağlayıcı sırası: `DEEPSEEK_API_KEY` varsa DeepSeek, yoksa `ANTHROPIC_API_KEY` varsa Claude, ikisi de yoksa kural/şablon motoru. Anahtarlar `.env.local` ve Vercel ortam değişkenlerinde tutulur; `NEXT_PUBLIC_` öneki kullanılmaz. İsteğe bağlı: `DEEPSEEK_MODEL` (varsayılan `deepseek-flash`; daha güçlü seçenek `deepseek-v4-pro`; eski `deepseek-chat` 24.07.2026'da sonlandırıldı), `DEEPSEEK_BASE_URL`.
 
-Cevaplar JSON şemasıyla (zod) doğrulanır; geçersiz cevapta bir kez yeniden denenir, yine olmazsa kural/şablon motoru devreye girer ve ekranda hangi motorun cevap verdiği yazar. Kullanıcı başına günlük 40 çağrı sınırı vardır; her çağrı içerik saklanmadan `ai_requests` tablosuna ölçüm olarak yazılır.
+Cevaplar JSON şemasıyla (zod) doğrulanır; geçersiz cevapta bir kez yeniden denenir, yine olmazsa kural/şablon motoru devreye girer ve ekranda hangi motorun cevap verdiği yazar. Bütçe koruması: kullanıcı başına günlük 20 çağrı (`AI_DAILY_LIMIT`), tüm firma için aylık 1,5 milyon token tavanı (`AI_MONTHLY_TOKEN_LIMIT`); tavan dolunca kural/şablon motoru çalışır. DeepSeek düşünme modu kapalıdır (`DEEPSEEK_THINKING=on` ile açılır, tüketimi 3-5 kat artırır); token sınırına takılan cevap yeniden denenmez. Görünüm asistanı önce ücretsiz yerel ayrıştırıcıyı dener (renk adları, “koyu tema”, “yuvarlak köşe”…); modele yalnız çözülemeyen tarifler, en fazla 150 token çıktı ve günde 8 çağrıyla gider; her çağrı içerik saklanmadan `ai_requests` tablosuna ölçüm olarak yazılır.
 
 Modele müşteri adı, telefonu, plakası ve iç notlar gönderilmez. Serbest metinler (şikâyet, soru) gönderilmeden önce `lib/privacy.ts` ile maskelenir: telefon, e-posta, T.C. kimlik no, IBAN, plaka ve kayıttaki kişi adları. Mesaj taslaklarında plaka `{PLAKA}` yer tutucusuyla gider ve cevaba sunucuda yerleştirilir. DeepSeek sunucuları yurt dışındadır; maskeleme kusursuz anonimleştirme değildir, gerçek işletme kullanımında KVKK m.9 kapsamında yurt dışı aktarım güvencesi gerekir: Türkiye için yeterlilik kararı bulunmadığından düzenli API aktarımında sağlayıcıyla Kurul standart sözleşmesi imzalanıp 5 iş günü içinde Kurula bildirilmelidir; açık rıza yalnız arızi aktarımlar içindir (kaynak: kvkk.gov.tr, Yurtdışına Aktarım). Canlı deneme: `npx tsx .work/deepseek-live.ts`.
 
@@ -109,7 +111,7 @@ Geri yüklemeden önce uygulama sunucusunu durdurun. Komut: `npm run restore -- 
 
 | Komut | Kapsam |
 |---|---|
-| `npm test` | 54 birim testi: iş kuralları, rol bazlı veri kapsamı, alan doğrulaması, revizyon politikası, yapay zekâ sağlayıcısı (sahte ağ ile), kişisel veri maskeleme, fotoğraf türü, e-posta hataları ve model görseli |
+| `npm test` | 70 birim testi: iş kuralları, rol bazlı veri kapsamı, alan doğrulaması, revizyon politikası, yapay zekâ sağlayıcısı (sahte ağ ile), kişisel veri maskeleme, teslim durumu/önerisi, görünüm doğrulaması ve renk kontrastı, fotoğraf türü, e-posta hataları ve model görseli |
 | `npm run build` | TypeScript kontrolü ve üretim derlemesi |
 | `npm run test:integration` | 5 gerçek PostgreSQL/Supabase testi: tablolar, Auth ilişkileri, RLS, rollback, eşzamanlılık ve tam servis akışı |
 | `npm run test:http` | Gerçek Auth çerezleri, giriş/çıkış, rol sınırları, yeniden başlatma sonrası kalıcılık ve özel fotoğraf akışı |

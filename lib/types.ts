@@ -1,3 +1,6 @@
+import type { Branding } from './branding';
+export type { Branding } from './branding';
+
 // Para tutarları her yerde kuruş cinsinden tamsayıdır; miktarlar yüzde birlik tamsayıdır (1,5 saat = 150).
 
 export type Role = 'admin' | 'advisor' | 'technician' | 'customer';
@@ -35,6 +38,7 @@ export interface Settings {
   serviceIntervalMonths: number;
   resources: Resource[];
   services: ServiceType[];
+  branding?: Branding;
 }
 
 export type CustomerKind = 'Bireysel' | 'Kurumsal';
@@ -98,11 +102,13 @@ export interface Estimate {
 export type PaymentMethod = 'Nakit' | 'Kredi kartı' | 'Havale/EFT';
 export interface Payment { id: string; key: string; amount: number; method: PaymentMethod; note: string; at: string; by: string }
 
+export type JobPriority = 'Normal' | 'Acil';
+
 export interface StatusEvent { status: JobStatus; at: string; by: string; note: string }
 
 export interface Job {
   id: string; no: string; appointmentId?: string; customerId: string; vehicleId: string; serviceId: string;
-  advisorId: string; technicianId: string; status: JobStatus; intake: Intake;
+  advisorId: string; technicianId: string; status: JobStatus; intake: Intake; priority?: JobPriority;
   inspections: Inspection[]; estimates: Estimate[]; payments: Payment[]; history: StatusEvent[];
   promisedAt: string; deliveredAt?: string; deliveryNote?: string; createdAt: string;
 }

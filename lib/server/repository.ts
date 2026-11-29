@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import type { State } from '../types';
 import { fail } from './errors';
+import { normalizeBranding } from '../branding';
 
 // These tables are the persistence model. No application-state JSON column exists.
 const tables = ['settings', 'resources', 'catalog_items', 'service_types', 'customers', 'profiles', 'vehicles', 'service_type_items', 'appointments', 'jobs', 'job_status_events', 'inspections', 'estimates', 'estimate_lines', 'payments', 'customer_notes', 'customer_note_revisions', 'visit_evaluations', 'stock_items', 'stock_movements', 'technician_awards', 'reminder_logs', 'audit_log'] as const;
@@ -29,7 +30,7 @@ export function flattenState(state: State): Rows {
   };
   const who = (name: string | undefined) => state.users.find(u => u.name === name)?.id ?? null;
   const s = state.settings;
-  put('settings', { id: 1, company: s.company, work_start: s.workStart, work_end: s.workEnd, break_start: s.breakStart, break_end: s.breakEnd, work_days: s.workDays, vat_rate: s.vatRate, service_interval_km: s.serviceIntervalKm, service_interval_months: s.serviceIntervalMonths });
+  put('settings', { id: 1, company: s.company, work_start: s.workStart, work_end: s.workEnd, break_start: s.breakStart, break_end: s.breakEnd, work_days: s.workDays, vat_rate: s.vatRate, service_interval_km: s.serviceIntervalKm, service_interval_months: s.serviceIntervalMonths, branding: s.branding ?? {} });
   s.resources.forEach(r => put('resources', { id: r.id, name: r.name, kind: r.kind, active: r.active }));
   state.catalog.forEach(c => put('catalog_items', { id: c.id, kind: c.kind, code: c.code, name: c.name, unit: c.unit, unit_price: c.unitPrice, active: c.active }));
   s.services.forEach(v => {
@@ -44,7 +45,7 @@ export function flattenState(state: State): Rows {
     put('appointments', { id: a.id, no: a.no, customer_id: a.customerId, vehicle_id: a.vehicleId, service_type_id: a.serviceId, resource_id: a.resourceId, starts_at: starts.toISOString(), ends_at: new Date(starts.getTime() + a.duration * 60000).toISOString(), status: a.status, note: a.note, source: a.source, created_at: a.createdAt, created_by: who(a.createdBy), created_by_name: a.createdBy });
   });
   state.jobs.forEach(j => {
-    put('jobs', { id: j.id, no: j.no, appointment_id: j.appointmentId || null, customer_id: j.customerId, vehicle_id: j.vehicleId, service_type_id: j.serviceId, advisor_id: j.advisorId, technician_id: j.technicianId, status: j.status, intake_km: j.intake.km, intake_fuel: j.intake.fuel, intake_at: j.intake.at, intake_by: who(j.intake.by), intake_by_name: j.intake.by, complaint: j.intake.complaint, damages: j.intake.damages, belongings: j.intake.belongings, customer_ack: j.intake.customerAck, promised_at: iso(j.promisedAt), delivered_at: iso(j.deliveredAt ?? null) ?? null, delivery_note: j.deliveryNote || null, created_at: j.createdAt });
+    put('jobs', { id: j.id, no: j.no, appointment_id: j.appointmentId || null, customer_id: j.customerId, vehicle_id: j.vehicleId, service_type_id: j.serviceId, advisor_id: j.advisorId, technician_id: j.technicianId, status: j.status, intake_km: j.intake.km, intake_fuel: j.intake.fuel, intake_at: j.intake.at, intake_by: who(j.intake.by), intake_by_name: j.intake.by, complaint: j.intake.complaint, damages: j.intake.damages, belongings: j.intake.belongings, customer_ack: j.intake.customerAck, promised_at: iso(j.promisedAt), delivered_at: iso(j.deliveredAt ?? null) ?? null, delivery_note: j.deliveryNote || null, created_at: j.createdAt, priority: j.priority ?? 'Normal' });
     j.history.forEach((h, index) => put('job_status_events', { id: stableUuid(`${j.id}:history:${index}`), job_id: j.id, status: h.status, note: h.note, at: h.at, by: who(h.by), by_name: h.by }));
     j.inspections.forEach(i => put('inspections', { id: i.id, job_id: j.id, item: i.item, result: i.result, note: i.note, customer_visible: i.customerVisible, source: i.source, photo_path: i.photoPath || null, at: i.at, by: who(i.by), by_name: i.by }));
     j.estimates.forEach(e => {
@@ -78,6 +79,7 @@ export async function readRelationalState(client: Pick<PoolClient, "query">, opt
   const state: State = {
     version: 3, seq: { customer: co.seq_customer, appointment: co.seq_appointment, job: co.seq_job },
     settings: { company: s.company, workStart: time(s.work_start), workEnd: time(s.work_end), breakStart: time(s.break_start), breakEnd: time(s.break_end), workDays: s.work_days, vatRate: s.vat_rate, serviceIntervalKm: s.service_interval_km, serviceIntervalMonths: s.service_interval_months,
+      ...(s.branding && Object.keys(s.branding).length ? { branding: normalizeBranding(s.branding) } : {}),
       resources: d.resources.map(r => ({ id: r.id, name: r.name, kind: r.kind, active: r.active })),
       services: d.service_types.map(r => ({ id: r.id, name: r.name, duration: r.duration_min, catalogIds: d.service_type_items.filter(i => i.service_type_id === r.id).map(i => i.catalog_item_id) })),
     },
@@ -88,7 +90,7 @@ export async function readRelationalState(client: Pick<PoolClient, "query">, opt
       const date = new Date(r.starts_at); const tr = new Date(date.getTime() + 3 * 3600000).toISOString();
       return { id: r.id, no: r.no, customerId: r.customer_id, vehicleId: r.vehicle_id, serviceId: r.service_type_id, resourceId: r.resource_id, date: tr.slice(0, 10), time: tr.slice(11, 16), duration: (new Date(r.ends_at).getTime() - date.getTime()) / 60000, status: r.status, note: empty(r.note), source: r.source, createdAt: iso(r.created_at)!, createdBy: r.created_by_name };
     }),
-    jobs: d.jobs.map(r => ({ id: r.id, no: r.no, appointmentId: r.appointment_id ?? undefined, customerId: r.customer_id, vehicleId: r.vehicle_id, serviceId: r.service_type_id, advisorId: r.advisor_id, technicianId: r.technician_id, status: r.status, intake: { km: r.intake_km, fuel: r.intake_fuel, at: iso(r.intake_at)!, by: r.intake_by_name, complaint: r.complaint, damages: r.damages, belongings: empty(r.belongings), customerAck: r.customer_ack }, promisedAt: iso(r.promised_at)!, deliveredAt: iso(r.delivered_at), deliveryNote: r.delivery_note ?? undefined, createdAt: iso(r.created_at)!,
+    jobs: d.jobs.map(r => ({ id: r.id, no: r.no, appointmentId: r.appointment_id ?? undefined, customerId: r.customer_id, vehicleId: r.vehicle_id, serviceId: r.service_type_id, advisorId: r.advisor_id, technicianId: r.technician_id, status: r.status, intake: { km: r.intake_km, fuel: r.intake_fuel, at: iso(r.intake_at)!, by: r.intake_by_name, complaint: r.complaint, damages: r.damages, belongings: empty(r.belongings), customerAck: r.customer_ack }, promisedAt: iso(r.promised_at)!, deliveredAt: iso(r.delivered_at), deliveryNote: r.delivery_note ?? undefined, createdAt: iso(r.created_at)!, priority: r.priority === 'Acil' ? 'Acil' : 'Normal',
       history: d.job_status_events.filter(h => h.job_id === r.id).map(h => ({ status: h.status, at: iso(h.at)!, by: h.by_name, note: empty(h.note) })),
       inspections: d.inspections.filter(i => i.job_id === r.id).map(i => ({ id: i.id, item: i.item, result: i.result, note: empty(i.note), customerVisible: i.customer_visible, source: i.source, photoPath: i.photo_path ?? undefined, at: iso(i.at)!, by: i.by_name })),
       estimates: d.estimates.filter(e => e.job_id === r.id).map(e => ({ id: e.id, version: e.version, status: e.status, vatRate: e.vat_rate, note: empty(e.note), createdAt: iso(e.created_at)!, createdBy: e.created_by_name, sentAt: iso(e.sent_at),
@@ -111,7 +113,7 @@ export async function readRelationalState(client: Pick<PoolClient, "query">, opt
 
 async function upsert(client: PoolClient, table: Table, row: Row) {
   const keys = Object.keys(row); const primary = table === 'service_type_items' ? ['service_type_id', 'catalog_item_id'] : ['id'];
-  const values = keys.map(k => ['company', 'damages'].includes(k) ? JSON.stringify(row[k]) : row[k]);
+  const values = keys.map(k => ['company', 'damages', 'branding'].includes(k) ? JSON.stringify(row[k]) : row[k]);
   await client.query(`insert into ${table} (${keys.map(k => `"${k}"`).join(',')}) values (${keys.map((_, i) => `$${i + 1}`).join(',')}) on conflict (${primary.join(',')}) do update set ${keys.filter(k => !primary.includes(k)).map(k => `"${k}"=excluded."${k}"`).join(',')}`, values);
 }
 export async function writeRelationalState(client: PoolClient, before: State | null, next: State) {

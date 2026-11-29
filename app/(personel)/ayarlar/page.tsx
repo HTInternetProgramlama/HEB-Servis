@@ -1,5 +1,8 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { AppearanceEditor } from '@/components/appearance';
+import { previewBranding } from '@/components/brand-theme';
+import { normalizeBranding } from '@/lib/branding';
 import { useApp } from '@/components/store';
 import { Button, Card, Empty, Field, FormError, Modal, PageHeader, Status, Tabs, useFormRunner } from '@/components/ui';
 import { Icon } from '@/components/icons';
@@ -11,10 +14,14 @@ const dayNames = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
 
 export default function SettingsPage() {
   const { state, actor, run } = useApp();
-  const [tab, setTab] = useState<'company' | 'hours' | 'staff' | 'data'>('company');
+  const [tab, setTab] = useState<'company' | 'appearance' | 'hours' | 'staff' | 'data'>('company');
   const [s, setS] = useState<Settings>(state.settings);
   const [user, setUser] = useState<null | { u?: User }>(null);
   const { error, busy, submit } = useFormRunner();
+  const brandDirty = JSON.stringify(s.branding ?? null) !== JSON.stringify(state.settings.branding ?? null);
+  // Kaydedilmemiş görünüm canlı önizlenir; sayfadan çıkınca kayıtlı görünüme dönülür.
+  useEffect(() => { previewBranding(brandDirty ? normalizeBranding(s.branding) : null) }, [brandDirty, s.branding]);
+  useEffect(() => () => previewBranding(null), []);
   if (!can(actor, 'settings.write')) return <Empty icon="lock" title="Bu sayfa yalnız yöneticiye açıktır" />;
   const dirty = JSON.stringify(s) !== JSON.stringify(state.settings);
   const save = () => submit(() => run((st, a) => updateSettings(st, a, s), 'Servis ayarları güncellendi'));
@@ -25,7 +32,7 @@ export default function SettingsPage() {
   return <>
     <PageHeader title="Ayarlar ve personel" sub="Firma bilgileri servis formunda kullanılır. Çalışma saatleri ve servis alanları randevu kontrolünü belirler."
       actions={tab !== 'staff' && tab !== 'data' && <><Button disabled={!dirty} onClick={() => setS(state.settings)}>Geri al</Button><Button variant="primary" disabled={!dirty || busy} onClick={save}>Değişiklikleri kaydet</Button></>} />
-    <Tabs value={tab} onChange={setTab} items={[['company', 'Firma'], ['hours', 'Çalışma düzeni'], ['staff', 'Kullanıcılar', state.users.length], ['data', 'Veri']]} />
+    <Tabs value={tab} onChange={setTab} items={[['company', 'Firma'], ['appearance', 'Görünüm'], ['hours', 'Çalışma düzeni'], ['staff', 'Kullanıcılar', state.users.length], ['data', 'Veri']]} />
     <FormError error={error} />
     {tab === 'company' && <Card title="Firma ve şube">
       <div className="grid-2 form">
@@ -40,6 +47,7 @@ export default function SettingsPage() {
         <Field label="Bakım aralığı" hint="Teslimde sonraki bakım önerisi"><div className="input-pair"><input type="number" min={1000} step={1000} value={s.serviceIntervalKm} onChange={e => setS({ ...s, serviceIntervalKm: Number(e.target.value) })} /><span>km /</span><input type="number" min={1} max={36} value={s.serviceIntervalMonths} onChange={e => setS({ ...s, serviceIntervalMonths: Number(e.target.value) })} /><span>ay</span></div></Field>
       </div>
     </Card>}
+    {tab === 'appearance' && <AppearanceEditor value={s.branding} onChange={branding => setS({ ...s, branding })} />}
     {tab === 'hours' && <>
       <Card title="Çalışma saatleri">
         <div className="grid-3 form">

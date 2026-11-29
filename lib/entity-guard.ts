@@ -13,7 +13,7 @@ export type GuardKind = 'job' | 'appointment';
 export interface Target { kind: GuardKind; id: string; key: string }
 const target = (kind: GuardKind, id: unknown): Target[] => typeof id === 'string' && id ? [{ kind, id, key: `${kind}:${id}` }] : [];
 
-const jobCommands = new Set<Command['name']>(['moveJob', 'reassignJob', 'addInspection', 'toggleInspectionVisibility', 'createEstimateDraft', 'upsertLine', 'removeLine', 'setEstimateNote', 'sendEstimate', 'decideEstimate', 'recordPayment', 'deliverJob']);
+const jobCommands = new Set<Command['name']>(['moveJob', 'reassignJob', 'addInspection', 'toggleInspectionVisibility', 'createEstimateDraft', 'upsertLine', 'removeLine', 'setEstimateNote', 'sendEstimate', 'decideEstimate', 'recordPayment', 'deliverJob', 'updateDelivery']);
 const appointmentCommands = new Set<Command['name']>(['confirmAppointment', 'rescheduleAppointment', 'setAppointmentStatus']);
 
 /** Yalnız yeni kayıt ekleyen, mevcut bir kaydın durumuna dayanmayan komutlar. Eklenen kayıt iş kurallarından güncel veride geçer. */

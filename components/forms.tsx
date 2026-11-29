@@ -8,8 +8,9 @@ import {
   addCustomer, addNote, addVehicle, balance, deliverJob, evaluateCustomer, evaluateVisit, openJob, recordPayment, requestAppointment,
   rescheduleAppointment, suggestedNextService, technicians, updateCustomer, updateVehicle, upsertLine, type CustomerInput, type VehicleInput,
 } from '@/lib/commands';
-import { addDays, hhmm, minutes, money, moneyInput, parseMoney, parseQty, qtyText, today, uid } from '@/lib/format';
-import type { Appointment, Customer, Damage, DamageKind, EstimateLine, Job, NoteCategory, PaymentMethod, Vehicle } from '@/lib/types';
+import { addDays, fmtDateTime, hhmm, minutes, money, moneyInput, parseMoney, parseQty, qtyText, today, uid } from '@/lib/format';
+import type { Appointment, Customer, Damage, DamageKind, EstimateLine, Job, JobPriority, NoteCategory, PaymentMethod, Vehicle } from '@/lib/types';
+import { suggestPromise } from '@/lib/delivery';
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? '');
 
@@ -123,16 +124,19 @@ export function IntakeForm({ open, onClose, appointment, onDone }: { open: boole
   const vehicle = state.vehicles.find(v => v.id === vehicleId);
   const techs = technicians(state);
   const load = (id: string) => state.jobs.filter(j => j.technicianId === id && !['Teslim edildi', 'İptal', 'Teslime hazır'].includes(j.status)).length;
-  // Varsayılan teslim: 3 saat sonrası; mesai bitimini aşıyorsa ertesi gün kapanıştan yarım saat önce.
-  const promised = (() => {
-    const end = minutes(state.settings.workEnd) - 30, d = new Date(), target = d.getHours() * 60 + d.getMinutes() + 180;
-    return target <= end ? `${today()}T${hhmm(Math.ceil(target / 30) * 30)}` : `${addDays(today(), 1)}T${hhmm(end)}`;
-  })();
+  // Tahmini teslim önerisi: hizmet süresi + teknisyenin sırası + pay, mesai saatleri içinde. Elle değiştirilince öneri artık üzerine yazmaz.
+  const [serviceId, setServiceId] = useState(appointment?.serviceId ?? state.settings.services[0].id);
+  const [technicianId, setTechnicianId] = useState('');
+  const [priority, setPriority] = useState<JobPriority>('Normal');
+  const suggestion = suggestPromise(state, { serviceId, technicianId: technicianId || undefined, priority });
+  const toLocal = (iso: string) => new Date(new Date(iso).getTime() + 3 * 3600000).toISOString().slice(0, 16);
+  const [promised, setPromised] = useState<string | null>(null);
+  const promisedValue = promised ?? toLocal(suggestion.at);
   function toggle(area: string) { setDamages(d => d.some(x => x.area === area) ? d.filter(x => x.area !== area) : [...d, { area, kind: 'Çizik', note: '' }]) }
   return <Modal open={open} onClose={onClose} title="Araç kabul formu" sub={appointment ? `Randevu ${appointment.no} · ${appointment.time}` : 'Randevusuz kabul'} width={880}>
     <form className="form" onSubmit={e => {
       e.preventDefault(); const f = new FormData(e.currentTarget);
-      const input = { appointmentId: appointment?.id, customerId, vehicleId, serviceId: str(f, 'serviceId'), technicianId: str(f, 'technicianId'), km: Number(str(f, 'km')), fuel, complaint: str(f, 'complaint'), damages, belongings: str(f, 'belongings'), customerAck: f.get('ack') === 'on', promisedAt: new Date(str(f, 'promisedAt') + ':00+03:00').toISOString() };
+      const input = { appointmentId: appointment?.id, customerId, vehicleId, serviceId: str(f, 'serviceId'), technicianId: str(f, 'technicianId'), km: Number(str(f, 'km')), fuel, complaint: str(f, 'complaint'), damages, belongings: str(f, 'belongings'), customerAck: f.get('ack') === 'on', promisedAt: new Date(str(f, 'promisedAt') + ':00+03:00').toISOString(), priority };
       let jobId = '';
       submit(() => run((s, a) => { const n = openJob(s, a, input); jobId = n.jobs.at(-1)!.id; return n }, 'Araç kabul edildi, iş emri açıldı', appointment?.no), () => { onClose(); if (jobId) onDone?.(jobId) });
     }}>
@@ -143,13 +147,16 @@ export function IntakeForm({ open, onClose, appointment, onDone }: { open: boole
           <div className="grid-2">
             <Field label="Müşteri"><select value={customerId} disabled={!!appointment} onChange={e => { setCustomerId(e.target.value); setVehicleId('') }} required><option value="" disabled>Müşteri seçin</option>{state.customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
             <Field label="Araç"><select value={vehicleId} disabled={!!appointment} onChange={e => setVehicleId(e.target.value)} required><option value="" disabled>Araç seçin</option>{state.vehicles.filter(v => v.customerId === customerId).map(v => <option key={v.id} value={v.id}>{v.plate} · {v.brand} {v.model}</option>)}</select></Field>
-            <Field label="Hizmet türü"><select name="serviceId" defaultValue={appointment?.serviceId ?? state.settings.services[0].id}>{state.settings.services.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
-            <Field label="Teknisyen"><select name="technicianId" required defaultValue=""><option value="" disabled>Teknisyen seçin</option>{techs.map(t => <option key={t.id} value={t.id}>{t.name} · {load(t.id)} açık iş</option>)}</select></Field>
+            <Field label="Hizmet türü"><select name="serviceId" value={serviceId} onChange={e => setServiceId(e.target.value)}>{state.settings.services.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
+            <Field label="Teknisyen"><select name="technicianId" required value={technicianId} onChange={e => setTechnicianId(e.target.value)}><option value="" disabled>Teknisyen seçin</option>{techs.map(t => <option key={t.id} value={t.id}>{t.name} · {load(t.id)} açık iş</option>)}</select></Field>
           </div>
           <h3 className="form-section">Kabul bilgileri</h3>
           <div className="grid-2">
             <Field label="Kilometre" hint={vehicle ? `Son kayıt: ${vehicle.km.toLocaleString('tr-TR')} km` : undefined}><input key={vehicleId} name="km" type="number" min={vehicle?.km ?? 0} required defaultValue={vehicle?.km} /></Field>
-            <Field label="Tahmini teslim"><input name="promisedAt" type="datetime-local" required defaultValue={promised} /></Field>
+            <Field label="Tahmini teslim" hint={promised ? <button type="button" className="link-btn" onClick={() => setPromised(null)}>Öneriye dön: {fmtDateTime(suggestion.at)}</button> : `Öneri: ${suggestion.reason}`}><input name="promisedAt" type="datetime-local" required value={promisedValue} onChange={e => setPromised(e.target.value)} /></Field>
+            <div className="field"><span className="field-label">Öncelik</span><div className="prio-pick">
+              {(['Normal', 'Acil'] as JobPriority[]).map(p => <label key={p}><input type="radio" name="priority" checked={priority === p} onChange={() => setPriority(p)} />{p === 'Acil' ? <><Icon name="flame" size={14} />Acil</> : 'Normal'}</label>)}
+            </div></div>
             <div className="field wide"><span className="field-label">Yakıt seviyesi</span><div className="fuel-pick">{Array.from({ length: 9 }, (_, i) => <button type="button" key={i} className={fuel === i ? 'active' : ''} onClick={() => setFuel(i)} aria-label={`Yakıt ${i}/8`}>{i === 0 ? 'E' : i === 8 ? 'F' : i === 4 ? '½' : ''}</button>)}</div></div>
             <Field label="Müşteri şikâyeti / talebi" wide><textarea name="complaint" rows={3} required minLength={5} maxLength={800} defaultValue={appointment?.note} placeholder="Müşterinin kendi ifadesiyle" /></Field>
             <Field label="Araçta bırakılan eşyalar" wide><input name="belongings" maxLength={200} placeholder="Ör. çocuk koltuğu, yedek anahtar" /></Field>

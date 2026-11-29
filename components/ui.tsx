@@ -74,7 +74,7 @@ export function FormError({ error }: { error: string }) {
   return error ? <div className="form-error" role="alert"><Icon name="alert" size={15} />{error}</div> : null;
 }
 
-export function Field({ label, hint, children, wide }: { label: string; hint?: string; children: React.ReactNode; wide?: boolean }) {
+export function Field({ label, hint, children, wide }: { label: string; hint?: React.ReactNode; children: React.ReactNode; wide?: boolean }) {
   return <label className={'field ' + (wide ? 'wide' : '')}><span className="field-label">{label}</span>{children}{hint && <small className="field-hint">{hint}</small>}</label>;
 }
 

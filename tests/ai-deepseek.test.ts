@@ -49,11 +49,28 @@ test('DeepSeek: HTTP hataları sınıflandırılır', async () => {
     });
 });
 
-test('DeepSeek: medium görevde düşünme açık ve ayrı token payı eklenir', async () => {
+test('DeepSeek: düşünme modu varsayılan kapalı; yalnız DEEPSEEK_THINKING=on ile medium görevde açılır', async () => {
   process.env.DEEPSEEK_API_KEY = 'sk-test';
+  delete process.env.DEEPSEEK_THINKING;
+  await withFetch([ok('{"answer":"x"}')], async calls => {
+    await deepseek()!.run('s', 'p', schema, 1000, 'medium');
+    const body = JSON.parse(String(calls[0].body));
+    assert.deepEqual(body.thinking, { type: 'disabled' }); assert.equal(body.max_tokens, 1000);
+  });
+  process.env.DEEPSEEK_THINKING = 'on';
   await withFetch([ok('{"answer":"x"}')], async calls => {
     await deepseek()!.run('s', 'p', schema, 1000, 'medium');
     const body = JSON.parse(String(calls[0].body));
     assert.equal(body.thinking, undefined); assert.ok(body.max_tokens > 1000);
+  });
+  delete process.env.DEEPSEEK_THINKING;
+});
+
+test('DeepSeek: token sınırına takılan cevap yeniden denenmez (bütçe korunur)', async () => {
+  process.env.DEEPSEEK_API_KEY = 'sk-test';
+  const cut = () => new Response(JSON.stringify({ model: 'm', usage: { prompt_tokens: 10, completion_tokens: 100 }, choices: [{ finish_reason: 'length', message: { content: '{"answ' } }] }), { status: 200 });
+  await withFetch([cut, cut], async calls => {
+    const r = await deepseek()!.run('s', 'p', schema, 100, 'low');
+    assert.equal(r.data, null); assert.equal(calls.length, 1);
   });
 });

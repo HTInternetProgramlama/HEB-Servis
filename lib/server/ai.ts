@@ -8,10 +8,16 @@ import { amountDue, approvedEstimate, balance, can, estimateTotals, latestEstima
 import { plateText, today } from '../format';
 import { generateTechnicalDraft, type Suggestion, type TechnicalInput } from '../advisor';
 import { maskPersonal } from '../privacy';
+import { isHex, parseThemeRequest } from '../branding';
+import { deliveryInfo, isUrgent } from '../delivery';
 import type { Actor } from '../types';
 
 const CLAUDE_MODEL = 'claude-opus-5-5';
-const DAILY_LIMIT = 40;
+/* Bütçe koruması (DeepSeek bakiyesi küçük): kişi başı günlük çağrı, tüm firma için aylık token tavanı.
+   Ortam değişkeniyle değiştirilebilir. Tavan dolarsa kural/şablon motoru çalışır, site bozulmaz. */
+const DAILY_LIMIT = Number(process.env.AI_DAILY_LIMIT) || 20;
+const MONTHLY_TOKENS = Number(process.env.AI_MONTHLY_TOKEN_LIMIT) || 1_500_000;
+const THEME_DAILY = 8;
 const AI_ENGINES = "engine in ('claude','deepseek')";
 
 const Draft = z.object({
@@ -83,11 +89,13 @@ export function deepseek(): Provider | null {
     // JSON kipinde nadiren boş/eksik cevap döner; süre kalırsa bir kez yeniden denenir.
     // İki deneme birlikte API rotasının 60 sn sınırının altında kalır; ikinci deneme hata verirse ilk denemenin token kullanımı kaybolmaz.
     async run<T>(system: string, prompt: string, schema: z.ZodType<T>, maxTokens: number, effort: 'low' | 'medium') {
-      const think = effort === 'medium';
+      // Düşünme modu token tüketimini 3-5 kat artırır; yalnız açıkça istenirse (DEEPSEEK_THINKING=on) kullanılır.
+      const think = effort === 'medium' && process.env.DEEPSEEK_THINKING === 'on';
       const deadline = Date.now() + 50_000;
       const first = await once(system, prompt, schema, maxTokens, 40_000, think);
       const left = deadline - Date.now();
-      if (first.data || left < 12_000) return first;
+      // Token sınırına takılan cevap aynı bütçeyle yeniden denenmez; yalnız boş/bozuk JSON bir kez tekrarlanır.
+      if (first.data || left < 12_000 || first.stop === 'length') return first;
       try {
         const second = await once(system, prompt, schema, maxTokens, left, think);
         return { ...second, input: first.input + second.input, output: first.output + second.output };
@@ -120,6 +128,9 @@ const provider = () => deepseek() ?? claude();
 export const aiConfigured = () => provider() !== null;
 const usedToday = async (actor: Actor) => (await db().query(`select count(*)::int as n from ai_requests where user_id=$1 and ${AI_ENGINES} and at > now() - interval '1 day'`, [actor.userId])).rows[0].n as number;
 
+const monthTokens = async () => (await db().query(`select coalesce(sum(input_tokens + output_tokens),0)::int as n from ai_requests where ${AI_ENGINES} and at >= date_trunc('month', now())`)).rows[0].n as number;
+const featureToday = async (feature: string) => (await db().query(`select count(*)::int as n from ai_requests where feature=$1 and ${AI_ENGINES} and at > now() - interval '1 day'`, [feature])).rows[0].n as number;
+
 async function record(actor: Actor, row: { feature?: string; engine: string; model?: string; input?: number; output?: number; ms: number; ok: boolean; error?: string }) {
   try {
     await db().query('insert into ai_requests(user_id,feature,engine,model,input_tokens,output_tokens,duration_ms,ok,error) values($1,$2,$3,$4,$5,$6,$7,$8,$9)',
@@ -149,7 +160,7 @@ export async function technicalDraft(actor: Actor, jobId: unknown): Promise<Tech
     `Müşteri şikâyeti (kişisel veriler maskelenmiştir): """${maskPersonal(input.complaint.slice(0, 1200), names)}"""`,
     `Bu aracın önceki servislerinde uygun çıkmayan bulgular: ${pastItems.length ? pastItems.slice(0, 15).map(i => maskPersonal(i, names)).join('; ') : 'yok'}`,
   ].join('\n');
-  const result = await callModel(actor, 'technical-draft', SYSTEM, `Aşağıdaki araç için muayene kontrol listesi öner.\n\n${facts}`, Draft, 4000, 'medium');
+  const result = await callModel(actor, 'technical-draft', SYSTEM, `Aşağıdaki araç için muayene kontrol listesi öner.\n\n${facts}`, Draft, 1500, 'medium');
   if (!result.ok) return rules(result.notice.replace('şablon/kural motoru', 'kural tabanlı motor'));
   const out = result.data;
   const seen = new Set<string>();
@@ -168,7 +179,7 @@ export async function aiUsage(actor: Actor) {
     coalesce(sum(input_tokens),0)::int as input, coalesce(sum(output_tokens),0)::int as output, coalesce(avg(duration_ms),0)::int as avg_ms
     from ai_requests where ${AI_ENGINES} and at > now() - interval '30 days'`);
   const p = provider();
-  return { configured: p !== null, provider: p?.label ?? null, model: p?.model ?? null, ...r.rows[0] };
+  return { configured: p !== null, provider: p?.label ?? null, model: p?.model ?? null, ...r.rows[0], monthTokens: await monthTokens(), monthLimit: MONTHLY_TOKENS, dailyLimit: DAILY_LIMIT };
 }
 
 /* ───────── Ortak çağrı: kota, kayıt, hata eşleme ───────── */
@@ -177,6 +188,7 @@ async function callModel<T>(actor: Actor, feature: string, system: string, promp
   const p = provider();
   if (!p) return { ok: false, notice: 'Yapay zekâ anahtarı tanımlı değil; şablon/kural motoru kullanıldı.' };
   if (await usedToday(actor) >= DAILY_LIMIT) return { ok: false, notice: `Günlük yapay zekâ kotası (${DAILY_LIMIT}) doldu; şablon/kural motoru kullanıldı.` };
+  if (await monthTokens() >= MONTHLY_TOKENS) return { ok: false, notice: 'Bu ayın yapay zekâ bütçesi doldu; şablon/kural motoru kullanıldı.' };
   const started = Date.now();
   try {
     const r = await p.run(system, prompt, schema, maxTokens, effort);
@@ -221,7 +233,7 @@ function snapshotFacts(state: St) {
   return [
     `Bugün: ${day}. Şube: ${state.settings.company.branch}.`,
     `Açık iş emri: ${openJobs.length}. Durumlara göre: ${[...new Set(openJobs.map(j => j.status))].map(s => `${s} ${openJobs.filter(j => j.status === s).length}`).join(', ') || 'yok'}.`,
-    `Geciken açık iş (söz verilen saat geçti): ${openJobs.filter(j => j.status !== 'Teslime hazır' && new Date(j.promisedAt) < new Date()).length}.`,
+    `Geciken açık iş (söz verilen saat geçti): ${openJobs.filter(j => deliveryInfo(j).tone === 'late').length}; teslimi riskli: ${openJobs.filter(j => deliveryInfo(j).tone === 'risk').length}; acil öncelikli: ${openJobs.filter(isUrgent).length}.`,
     `Son 30 gün: teslim ${delivered30.length}, işlem tutarı ${TL(delivered30.reduce((s, j) => s + amountDue(j), 0))}, tahsilat ${TL(pay30.reduce((s, p) => s + p.amount, 0))}.`,
     `Son 30 gün hizmet kırılımı: ${state.settings.services.map(sv => { const js = delivered30.filter(j => j.serviceId === sv.id); return js.length ? `${sv.name} ${js.length} iş / ${TL(js.reduce((s, j) => s + amountDue(j), 0))}` : '' }).filter(Boolean).join('; ') || 'yok'}.`,
     `Teknisyen yükü (açık iş / son 30 gün teslim): ${technicians(state).map(t => `${t.name} ${openJobs.filter(j => j.technicianId === t.id).length}/${delivered30.filter(j => j.technicianId === t.id).length}`).join(', ')}.`,
@@ -229,7 +241,7 @@ function snapshotFacts(state: St) {
     `Açık bakiye: ${TL(state.jobs.filter(j => j.status !== 'İptal').reduce((s, j) => s + Math.max(0, balance(j)), 0))}.`,
     `Bekleyen randevu talebi: ${state.appointments.filter(a => a.status === 'Bekliyor').length}; bugünkü randevu: ${state.appointments.filter(a => a.date === day && a.status !== 'İptal').length}.`,
     'Açık işler (no | araç | hizmet | durum | teknisyen | söz verilen teslim):',
-    ...openJobs.slice(0, 25).map(j => { const v = state.vehicles.find(x => x.id === j.vehicleId); return `- ${j.no} | ${v ? `${v.brand} ${v.model} ${v.year}` : '?'} | ${serviceName(state, j.serviceId)} | ${j.status} | ${staffName(state, j.technicianId)} | ${fmtDay(j.promisedAt)}` }),
+    ...openJobs.slice(0, 25).map(j => { const v = state.vehicles.find(x => x.id === j.vehicleId); return `- ${j.no} | ${v ? `${v.brand} ${v.model} ${v.year}` : '?'} | ${serviceName(state, j.serviceId)} | ${j.status} | ${staffName(state, j.technicianId)} | ${fmtDay(j.promisedAt)}${isUrgent(j) ? " | ACİL" : ""}` }),
   ];
 }
 async function ask(actor: Actor, question: unknown) {
@@ -244,14 +256,15 @@ Veride olmayan bir şeyi uydurma; bilinmiyorsa açıkça söyle. Müşteri kişi
 }
 
 /* ───────── 2) Müşteri mesajı ───────── */
-const purposes = { teklif: 'Teklif hazırlandı, onay bekleniyor', hazir: 'Araç teslime hazır', parca: 'Parça bekleniyor, teslim gecikebilir', bakim: 'Periyodik bakım zamanı yaklaştı', durum: 'İşlem durumu bilgilendirmesi' } as const;
+const purposes = { teklif: 'Teklif hazırlandı, onay bekleniyor', hazir: 'Araç teslime hazır', parca: 'Parça bekleniyor, teslim gecikebilir', gecikme: 'Teslim gecikmesi: özür dile, yeni tahmini teslimi ve gerekçeyi bildir', bakim: 'Periyodik bakım zamanı yaklaştı', durum: 'İşlem durumu bilgilendirmesi' } as const;
 const Message = z.object({ message: z.string().describe('Gönderime hazır mesaj. Müşteri adı yerine {MUSTERI} yer tutucusunu kullan.') });
-function templateMessage(purpose: keyof typeof purposes, f: { car: string; plate: string; total?: string; promised: string; company: string; phone: string; balance?: string }) {
+function templateMessage(purpose: keyof typeof purposes, f: { car: string; plate: string; total?: string; promised: string; company: string; phone: string; balance?: string; reason?: string }) {
   const hi = 'Merhaba {MUSTERI},';
   const t = {
     teklif: `${hi} ${f.plate} plakalı ${f.car} aracınızın servis teklifi hazırlandı${f.total ? ` (${f.total})` : ''}. Teklifi müşteri portalından inceleyip onaylayabilirsiniz. Sorularınız için: ${f.phone}. ${f.company}`,
     hazir: `${hi} ${f.plate} plakalı ${f.car} aracınızın işlemleri tamamlandı, teslime hazırdır.${f.balance ? ` Ödenecek tutar: ${f.balance}.` : ''} Çalışma saatlerimizde teslim alabilirsiniz. ${f.company} · ${f.phone}`,
     parca: `${hi} ${f.plate} plakalı ${f.car} aracınız için gereken parça tedarikçiden bekleniyor. Parça gelir gelmez işleme devam edip sizi bilgilendireceğiz. Anlayışınız için teşekkür ederiz. ${f.company} · ${f.phone}`,
+    gecikme: `${hi} ${f.plate} plakalı ${f.car} aracınızın teslimi planladığımızdan geç olacak${f.reason ? `: ${f.reason}` : ''}. Yeni tahmini teslim: ${f.promised}. Gecikme için özür dileriz. ${f.company} · ${f.phone}`,
     bakim: `${hi} ${f.plate} plakalı ${f.car} aracınızın periyodik bakım zamanı yaklaşıyor. Size uygun gün ve saat için randevu oluşturmak isterseniz bize ulaşabilirsiniz: ${f.phone}. ${f.company}`,
     durum: `${hi} ${f.plate} plakalı ${f.car} aracınız serviste işlemdedir. Tahmini teslim: ${f.promised}. Gelişmeleri size bildireceğiz. ${f.company} · ${f.phone}`,
   };
@@ -268,11 +281,12 @@ async function message(actor: Actor, body: Record<string, unknown>) {
   const vehicle = job && state.vehicles.find(v => v.id === job.vehicleId);
   if (!job || !vehicle) return fail(404, 'İş emri bulunamadı.');
   const est = latestEstimate(job);
-  const f = { car: `${vehicle.brand} ${vehicle.model}`, plate: plateText(vehicle.plate), total: est && est.status !== 'Taslak' ? TL(estimateTotals(est).total) : undefined, promised: fmtDay(job.promisedAt), company: state.settings.company.name, phone: state.settings.company.phone, balance: approvedEstimate(job) && balance(job) > 0 ? TL(balance(job)) : undefined };
+  const f = { car: `${vehicle.brand} ${vehicle.model}`, plate: plateText(vehicle.plate), total: est && est.status !== 'Taslak' ? TL(estimateTotals(est).total) : undefined, promised: fmtDay(job.promisedAt), company: state.settings.company.name, phone: state.settings.company.phone, balance: approvedEstimate(job) && balance(job) > 0 ? TL(balance(job)) : undefined,
+    reason: maskPersonal(job.history.filter(h => h.note.startsWith('Tahmini teslim')).at(-1)?.note.split(' · ').slice(1).filter(x => !x.startsWith('Öncelik')).join(' ').slice(0, 200) ?? '', [state.customers.find(c => c.id === job.customerId)?.name ?? '', ...state.users.map(u => u.name)]) || undefined };
   const limit = channel === 'SMS' ? 'en fazla 320 karakter' : channel === 'WhatsApp' ? 'en fazla 500 karakter, emoji kullanma' : 'konu satırı olmadan, 2 kısa paragraf';
   const out = await callModel(actor, 'message', `Araç servisi adına müşteriye gidecek kısa bir ${channel} mesajı yaz. Türkçe, ${tone} üslup.
 Kurallar: müşteri adı yerine {MUSTERI}, plaka yerine {PLAKA} yer tutucusunu yaz; verilen bilgiler dışında tarih, tutar veya söz verme; satış baskısı yapma; ${limit}; servis adı ve telefonla bitir.`,
-    [`Amaç: ${purposes[purpose]}`, `Araç: ${f.car} (plaka: {PLAKA})`, `İş durumu: ${job.status}`, `Tahmini teslim: ${f.promised}`, f.total ? `Teklif toplamı: ${f.total}` : '', f.balance ? `Kalan bakiye: ${f.balance}` : '', `Servis: ${f.company}, telefon ${f.phone}`].filter(Boolean).join('\n'), Message, 800);
+    [`Amaç: ${purposes[purpose]}`, `Araç: ${f.car} (plaka: {PLAKA})`, `İş durumu: ${job.status}`, `Tahmini teslim: ${f.promised}`, f.total ? `Teklif toplamı: ${f.total}` : '', f.balance ? `Kalan bakiye: ${f.balance}` : '', purpose === 'gecikme' && f.reason ? `Gecikme gerekçesi: ${f.reason}` : '', `Servis: ${f.company}, telefon ${f.phone}`].filter(Boolean).join('\n'), Message, 400);
   if (out.ok) return { message: out.data.message.replaceAll('{PLAKA}', f.plate).slice(0, 1200), engine: out.engine, ai: true };
   return { message: templateMessage(purpose, f), engine: 'Şablon', ai: false, notice: out.notice };
 }
@@ -316,9 +330,37 @@ Yalnız verilen teklif kalemlerini, verilen adlarıyla açıkla; listede olmayan
   };
 }
 
+/* ───────── 4) Görünüm asistanı: tarifi temaya çevirir ─────────
+   Önce yerel ayrıştırıcı denenir (ücretsiz). Model yalnız yerelde çözülemeyen tarifler için,
+   ~150 token çıktı ve günde en fazla THEME_DAILY çağrıyla kullanılır. */
+const ThemeOut = z.object({
+  accent: z.string().describe('Vurgu rengi, #rrggbb. Beyaz zeminde okunur, çok açık olmayan bir ton.'),
+  mode: z.enum(['system', 'light', 'dark']), radius: z.enum(['keskin', 'standart', 'yuvarlak']),
+  sidebar: z.enum(['açık', 'koyu', 'vurgu']), font: z.enum(['modern', 'sistem', 'klasik']),
+  note: z.string().describe('Seçimi tek kısa cümleyle açıkla.'),
+});
+async function theme(actor: Actor, text: unknown) {
+  if (!can(actor, 'settings.write')) return fail(403, 'Görünüm ayarlarını yalnız yönetici değiştirebilir.');
+  if (typeof text !== 'string' || text.trim().length < 3 || text.length > 300) return fail(400, 'Görünümü 3-300 karakterle tarif edin.');
+  const local = parseThemeRequest(text);
+  const words = text.trim().split(/\s+/).length;
+  const understood = local.understood.length ? `Anlaşılan: ${local.understood.join(', ')}.` : '';
+  // Bilinen kelimelerle anlatılmış kısa tarif: modele gitmeden uygulanır.
+  if (local.understood.length && (words <= 8 || local.understood.length >= 2))
+    return { patch: local.patch, note: understood, engine: 'Yerel kural (ücretsiz)', ai: false };
+  const none = (notice: string) => ({ patch: local.patch, note: understood || 'Tarif anlaşılamadı; renk adı (ör. lacivert), "koyu tema", "yuvarlak köşe" gibi ifadeler deneyin.', engine: 'Yerel kural', ai: false, notice });
+  if (await featureToday('theme') >= THEME_DAILY) return none(`Görünüm asistanının günlük model kotası (${THEME_DAILY}) doldu; yerel kurallar kullanıldı.`);
+  const out = await callModel(actor, 'theme', 'Bir oto servis yazılımının arayüz temasını seçiyorsun. Kullanıcının tarifine uyan değerleri seç. Notu Türkçe ve kısa yaz.', `Tarif: «${text.slice(0, 300)}»`, ThemeOut, 150);
+  if (!out.ok) return none(out.notice.replace('şablon/kural motoru', 'yerel kurallar'));
+  const d = out.data;
+  const patch = { ...(isHex(d.accent) ? { accent: d.accent.toLowerCase() } : {}), mode: d.mode, radius: d.radius, sidebar: d.sidebar, font: d.font, ...local.patch };
+  return { patch, note: d.note.slice(0, 200), engine: out.engine, ai: true };
+}
+
 export async function assist(actor: Actor, body: Record<string, unknown>) {
   if (body.task === 'ask') return ask(actor, body.question);
   if (body.task === 'message') return message(actor, body);
   if (body.task === 'explain') return explain(actor, body.jobId);
+  if (body.task === 'theme') return theme(actor, body.text);
   return fail(400, 'Geçersiz yapay zekâ görevi.');
 }

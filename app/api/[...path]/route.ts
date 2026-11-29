@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { ApiError, authenticate, login, logout, mutate, setPassword, snapshot } from '@/lib/server/service';
+import { ApiError, authenticate, login, logout, mutate, publicBranding, setPassword, snapshot } from '@/lib/server/service';
 import { requestAuth, type RequestAuth } from '@/lib/server/supabase';
 import { signedPhoto, uploadPhoto } from '@/lib/server/photos';
 import { aiStatus, aiUsage, assist, technicalDraft } from '@/lib/server/ai';
@@ -17,6 +17,7 @@ async function handle(request: NextRequest, context: { params: Promise<{ path: s
     const path = (await context.params).path.join('/');
     auth = requestAuth(request);
     if (request.method === 'GET') {
+      if (path === 'branding') { const r = json(await publicBranding()); r.headers.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=600'); return r; }
       const actor = await authenticate(auth);
       if (path === 'session') return respond(await snapshot(actor));
       if (path === 'customer-access') return respond(await customerAccessStatus(actor, request.nextUrl.searchParams.get('customerId')));

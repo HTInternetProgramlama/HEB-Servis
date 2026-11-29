@@ -10,10 +10,14 @@ import { can, latestEstimate, serviceName } from '@/lib/rules';
 import { detailHref } from '@/lib/routes';
 import { money } from '@/lib/format';
 import type { Job } from '@/lib/types';
+import { AppearanceEditor, ThemeAssistant } from '@/components/appearance';
+import { previewBranding } from '@/components/brand-theme';
+import { normalizeBranding, type Branding } from '@/lib/branding';
+import { updateSettings } from '@/lib/commands';
 
-type Tool = 'ask' | 'message' | 'explain' | 'technical';
+type Tool = 'ask' | 'message' | 'explain' | 'technical' | 'theme';
 interface Status_ { configured: boolean; provider: string | null; model: string | null; usedToday: number; limit: number }
-interface Usage { calls: number; ok: number; input: number; output: number; avg_ms: number }
+interface Usage { calls: number; ok: number; input: number; output: number; avg_ms: number; monthTokens?: number; monthLimit?: number }
 
 async function post<T>(path: string, body: unknown): Promise<T> {
   const r = await fetch('/api/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -31,6 +35,7 @@ export default function AiPage() {
     { id: 'message', icon: 'mail', title: 'Müşteri mesajı', sub: 'SMS, WhatsApp veya e-posta taslağı', ok: can(actor, 'estimate.write') },
     { id: 'explain', icon: 'receipt', title: 'Teklifi sade anlat', sub: 'Teknik kalemleri müşterinin anlayacağı dille', ok: can(actor, 'estimate.write') },
     { id: 'technical', icon: 'wrench', title: 'Teknik ön değerlendirme', sub: 'Şikâyete göre muayene kontrol listesi', ok: can(actor, 'inspection.write') },
+    { id: 'theme', icon: 'palette', title: 'Görünüm asistanı', sub: 'Logo, renk ve temayı tarifle düzenleyin', ok: can(actor, 'settings.write') },
   ] as { id: Tool; icon: IconName; title: string; sub: string; ok: boolean }[]).filter(t => t.ok), [actor]);
   const [tool, setTool] = useState<Tool>(tools[0]?.id ?? 'technical');
   const refresh = () => { fetch('/api/ai/status').then(r => r.ok ? r.json() : null).then(setStatus).catch(() => {}) };
@@ -54,6 +59,7 @@ export default function AiPage() {
         <div><dt>Başarılı</dt><dd>{usage.calls ? `%${Math.round(usage.ok / usage.calls * 100)}` : '—'}</dd></div>
         <div><dt>Token (giriş/çıkış)</dt><dd>{(usage.input / 1000).toFixed(1)}k / {(usage.output / 1000).toFixed(1)}k</dd></div>
         <div><dt>Ort. süre</dt><dd>{usage.avg_ms ? `${(usage.avg_ms / 1000).toFixed(1)} sn` : '—'}</dd></div>
+        {usage.monthLimit ? <div><dt>Bu ay bütçe</dt><dd>%{Math.min(100, Math.round((usage.monthTokens ?? 0) / usage.monthLimit * 100))} <small className="muted">({((usage.monthTokens ?? 0) / 1000).toFixed(0)}k / {(usage.monthLimit / 1000).toFixed(0)}k token)</small></dd></div> : null}
       </dl>}
     </section>
 
@@ -68,6 +74,7 @@ export default function AiPage() {
         {tool === 'message' && <MessageTool onDone={refresh} />}
         {tool === 'explain' && <Explain onDone={refresh} />}
         {tool === 'technical' && <Technical onDone={refresh} />}
+        {tool === 'theme' && <ThemeTool />}
       </div>
     </div>
     <p className="small muted">Yapay zekâ çıktıları taslaktır; tutar, tarih ve teknik kararlar gönderilmeden önce personel tarafından kontrol edilmelidir. {state.settings.company.name}</p>
@@ -125,7 +132,7 @@ function Ask({ onDone }: { onDone: () => void }) {
   </Card>;
 }
 
-const purposes = [['teklif', 'Teklif onayı'], ['hazir', 'Teslime hazır'], ['parca', 'Parça gecikmesi'], ['durum', 'Durum bilgisi'], ['bakim', 'Bakım hatırlatma']] as const;
+const purposes = [['teklif', 'Teklif onayı'], ['hazir', 'Teslime hazır'], ['parca', 'Parça gecikmesi'], ['gecikme', 'Teslim gecikmesi'], ['durum', 'Durum bilgisi'], ['bakim', 'Bakım hatırlatma']] as const;
 function MessageTool({ onDone }: { onDone: () => void }) {
   const { state, notify } = useApp();
   const jobs = state.jobs.filter(j => j.status !== 'İptal').sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 12);
@@ -207,4 +214,21 @@ function Technical({ onDone }: { onDone: () => void }) {
       <Link className="btn" href={detailHref('/is-emirleri/detay', jobId)}>İş emrinde bulgulara ekle <Icon name="arrow" size={13} /></Link>
     </div>}
   </Card>;
+}
+
+/** Görünüm asistanı: tarif önizlemeye uygulanır, yönetici onaylarsa kaydedilir. */
+function ThemeTool() {
+  const { state, run } = useApp();
+  const saved = normalizeBranding(state.settings.branding);
+  const [draft, setDraft] = useState<Branding | null>(null);
+  const [more, setMore] = useState(false);
+  useEffect(() => { previewBranding(draft) }, [draft]);
+  useEffect(() => () => previewBranding(null), []);
+  const save = async () => { if (draft && !await run((s, a) => updateSettings(s, a, { ...s.settings, branding: draft }), 'Görünüm güncellendi')) setDraft(null) };
+  return <>
+    <ThemeAssistant onPatch={p => setDraft(normalizeBranding({ ...(draft ?? saved), ...p }))} />
+    {draft && <div className="banner info"><Icon name="eye" size={15} />Ekrandaki görünüm bir önizlemedir.<span className="btn-row" style={{ marginLeft: 'auto' }}><Button size="sm" onClick={() => setDraft(null)}>Geri al</Button><Button size="sm" variant="primary" onClick={() => void save()}>Görünümü kaydet</Button></span></div>}
+    <div className="btn-row"><Button icon="palette" onClick={() => setMore(!more)}>{more ? 'Ayrıntılı düzenlemeyi gizle' : 'Logo yükle ve elle düzenle'}</Button><Link className="btn" href="/ayarlar">Ayarlar sayfası</Link></div>
+    {more && <AppearanceEditor value={draft ?? saved} onChange={setDraft} assistant={false} />}
+  </>;
 }

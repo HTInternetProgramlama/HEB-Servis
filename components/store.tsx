@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { Actor, State } from '@/lib/types';
 import { collect, replay } from '@/lib/commands';
 import { guardsFor } from '@/lib/entity-guard';
+import { BrandTheme } from './brand-theme';
 
 interface Snapshot { state: State; actor: Actor; revision: number }
 interface Toast { id: number; text: string; tone: 'ok' | 'error' }
@@ -95,7 +96,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     } finally { busy.current = false; }
   }, [apply, notify, refresh]);
   const value = useMemo(() => ({ state: snapshot?.state ?? null, actor: snapshot?.actor ?? null, ready, loadError, run, login, logout, reload: refresh, notify }), [snapshot, ready, loadError, run, login, logout, refresh, notify]);
-  return <Ctx.Provider value={value}>{children}
+  return <Ctx.Provider value={value}><BrandTheme />{children}
     {loadError && <div className="banner bad" role="alert">{loadError}<button onClick={() => void refresh()}>Yeniden dene</button></div>}
     <div className="toasts" role="status" aria-live="polite">{toasts.map(t => <div key={t.id} className={'toast ' + t.tone}>{t.text}</div>)}</div>
   </Ctx.Provider>;

@@ -1,8 +1,9 @@
 import type {
   Actor, Appointment, Channel, CatalogItem, Customer, CustomerNote, Damage, Estimate, EstimateLine, Evaluation,
-  Inspection, InspectionResult, Job, JobStatus, NoteCategory, Payment, PaymentMethod, ReminderResult, Role,
+  Inspection, InspectionResult, Job, JobPriority, JobStatus, NoteCategory, Payment, PaymentMethod, ReminderResult, Role,
   Settings, State, User, Vehicle, StockItem, StockMovement, TechnicianAward,
 } from './types';
+import { isHex, isLogo, LOGO_MAX_CHARS, normalizeBranding } from './branding';
 import { addMonths, minutes, normalizePlate, nowIso, today, uid, weekday } from './format';
 
 export class RuleError extends Error {}
@@ -187,7 +188,7 @@ export function setAppointmentStatus(state: State, actor: Actor, id: string, sta
 
 export interface IntakeInput {
   appointmentId?: string; customerId: string; vehicleId: string; serviceId: string; technicianId: string;
-  km: number; fuel: number; complaint: string; damages: Damage[]; belongings: string; customerAck: boolean; promisedAt: string;
+  km: number; fuel: number; complaint: string; damages: Damage[]; belongings: string; customerAck: boolean; promisedAt: string; priority?: JobPriority;
 }
 export function openJob(state: State, actor: Actor, input: IntakeInput, clock = new Date()): State {
   need(actor, 'job.create');
@@ -208,13 +209,15 @@ export function openJob(state: State, actor: Actor, input: IntakeInput, clock = 
   ensure(input.complaint.trim().length >= 5, 'Müşteri şikâyeti / talebi en az 5 karakter olmalı.');
   ensure(input.customerAck, 'Kabul formunun müşteriyle birlikte kontrol edildiği onaylanmalı.');
   ensure(!Number.isNaN(new Date(input.promisedAt).valueOf()) && new Date(input.promisedAt).getTime() > clock.getTime(), 'Tahmini teslim zamanı ileri bir tarih olmalı.');
+  ensure(new Date(input.promisedAt).getTime() - clock.getTime() <= 60 * 86400000, 'Tahmini teslim en fazla 60 gün sonrası olabilir.');
+  ensure(input.priority === undefined || input.priority === 'Normal' || input.priority === 'Acil', 'Öncelik geçersiz.');
   const seq = state.seq.job + 1, at = nowIso(clock);
   const job: Job = {
     id: uid(), no: `İE-${today(clock).slice(0, 4)}-${pad(seq)}`, appointmentId: input.appointmentId, customerId: input.customerId,
     vehicleId: input.vehicleId, serviceId: input.serviceId, advisorId: actor.userId, technicianId: input.technicianId, status: 'Kabul edildi',
     intake: { km: input.km, fuel: input.fuel, complaint: input.complaint.trim(), damages: input.damages, belongings: input.belongings.trim(), customerAck: true, at, by: actor.name },
     inspections: [], estimates: [], payments: [], history: [{ status: 'Kabul edildi', at, by: actor.name, note: input.appointmentId ? 'Randevudan kabul' : 'Randevusuz kabul' }],
-    promisedAt: new Date(input.promisedAt).toISOString(), createdAt: at,
+    promisedAt: new Date(input.promisedAt).toISOString(), createdAt: at, priority: input.priority ?? 'Normal',
   };
   return {
     ...state, seq: { ...state.seq, job: seq }, jobs: [...state.jobs, job],
@@ -267,6 +270,28 @@ export function reassignJob(state: State, actor: Actor, jobId: string, technicia
   ensure(!['Teslim edildi', 'İptal'].includes(job.status), 'Kapanmış iş emri değiştirilemez.');
   ensure(state.users.some(u => u.id === technicianId && u.role === 'technician' && u.active), 'Teknisyen seçin.');
   return patchJob(state, jobId, j => ({ ...j, technicianId }));
+}
+
+/** Tahmini teslim zamanını ve önceliği günceller. Teslimi ileri almak müşteriye söylenecek bir gerekçe ister. */
+export interface DeliveryInput { promisedAt: string; priority: JobPriority; reason: string }
+export function updateDelivery(state: State, actor: Actor, jobId: string, input: DeliveryInput, clock = new Date()): State {
+  need(actor, 'job.create');
+  const job = findJob(state, jobId);
+  ensure(!['Teslim edildi', 'İptal'].includes(job.status), 'Kapanmış iş emrinin teslim planı değiştirilemez.');
+  ensure(input.priority === 'Normal' || input.priority === 'Acil', 'Öncelik geçersiz.');
+  const next = new Date(input.promisedAt);
+  ensure(!Number.isNaN(next.valueOf()), 'Geçerli bir tahmini teslim zamanı seçin.');
+  const prev = new Date(job.promisedAt), moved = next.getTime() !== prev.getTime(), prioChanged = (job.priority ?? 'Normal') !== input.priority;
+  ensure(moved || prioChanged, 'Değişiklik yok.');
+  if (moved) {
+    ensure(next.getTime() > clock.getTime(), 'Yeni tahmini teslim ileri bir zaman olmalı.');
+    ensure(next.getTime() - clock.getTime() <= 60 * 86400000, 'Tahmini teslim en fazla 60 gün sonrası olabilir.');
+    if (next > prev) ensure(input.reason.trim().length >= 5, 'Teslim ileri alınıyorsa müşteriye iletilecek gerekçeyi yazın (en az 5 karakter).');
+  }
+  const when = (d: Date) => d.toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  const parts = [moved ? `Tahmini teslim ${when(prev)} → ${when(next)}` : '', prioChanged ? `Öncelik: ${input.priority}` : '', input.reason.trim().slice(0, 300)].filter(Boolean);
+  return patchJob(state, jobId, j => ({ ...j, promisedAt: next.toISOString(), priority: input.priority,
+    history: [...j.history, { status: j.status, at: nowIso(clock), by: actor.name, note: parts.join(' · ') }] }));
 }
 
 /* ───────────── Kontrol bulguları ───────────── */
@@ -541,6 +566,12 @@ export function updateSettings(state: State, actor: Actor, settings: Settings): 
   ensure(Number.isInteger(s.serviceIntervalMonths) && s.serviceIntervalMonths >= 1 && s.serviceIntervalMonths <= 36, 'Bakım aralığı 1–36 ay olmalı.');
   ensure(s.resources.some(r => r.active), 'En az bir aktif servis alanı olmalı.');
   ensure(s.services.every(x => x.name.trim() && x.duration >= 15 && x.duration <= 480), 'Hizmet adları ve süreleri (15–480 dk) geçerli olmalı.');
+  if (s.branding) {
+    ensure(isHex(s.branding.accent), 'Vurgu rengi #RRGGBB biçiminde olmalı.');
+    ensure(!s.branding.logo || isLogo(s.branding.logo), `Logo PNG, JPEG veya WebP olmalı ve ${Math.round(LOGO_MAX_CHARS / 1366)} KB'ı aşmamalı.`);
+    ensure((s.branding.brandName ?? '').length <= 40, 'Marka adı en fazla 40 karakter olabilir.');
+    return { ...state, settings: { ...s, branding: normalizeBranding(s.branding) } };
+  }
   return { ...state, settings: s };
 }
 export function upsertUser(state: State, actor: Actor, input: Omit<User, 'id'>, id?: string): State {

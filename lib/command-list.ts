@@ -6,7 +6,7 @@ export const commandArity = {
   createEstimateDraft: 1, upsertLine: 3, removeLine: 2, setEstimateNote: 2,
   sendEstimate: 1, decideEstimate: 5, recordPayment: 2, deliverJob: 2,
   addNote: 1, editNote: 2, evaluateVisit: 1, upsertCatalog: 2, logReminder: 1,
-  updateSettings: 1, upsertUser: 2,
+  updateSettings: 1, upsertUser: 2, updateDelivery: 2,
   evaluateCustomer: 1, upsertStockItem: 2, recordStockMovement: 1, awardTechnician: 1,
 } as const;
 export type CommandName = keyof typeof commandArity;

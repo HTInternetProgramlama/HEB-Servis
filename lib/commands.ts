@@ -55,3 +55,4 @@ export const upsertCatalog = wrap('upsertCatalog');
 export const logReminder = wrap('logReminder');
 export const updateSettings = wrap('updateSettings');
 export const upsertUser = wrap('upsertUser');
+export const updateDelivery = wrap('updateDelivery');

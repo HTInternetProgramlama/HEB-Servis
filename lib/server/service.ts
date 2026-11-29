@@ -7,6 +7,7 @@ import { AUDIT_WINDOW } from './repository';
 import { appendOnlyCommands, commandTargets, fingerprint, overwriteCommands } from '../entity-guard';
 import type { Actor, State, User } from '../types';
 import { validCommand } from './validation';
+import { normalizeBranding } from '../branding';
 import { ApiError, fail } from './errors';
 import { supabaseAdmin, type RequestAuth } from './supabase';
 export { ApiError } from './errors';
@@ -38,7 +39,8 @@ export function visibleState(s: State, a: Actor): State {
   if (a.role === 'admin') return s;
   if (a.role === 'advisor') return { ...s, audit: [] };
   let jobs = s.jobs;
-  if (a.role === 'customer') jobs = rules.portalView(s, a).jobs.map(j => ({ ...j, payments: j.payments.map(p => ({ ...p, note: '', key: '' })), history: j.history.map(h => ({ ...h, note: '' })), deliveryNote: '' }));
+  if (a.role === 'customer') jobs = rules.portalView(s, a).jobs.map(j => ({ ...j, payments: j.payments.map(p => ({ ...p, note: '', key: '' })), history: j.history.map(h => ({ ...h, note: h.note.startsWith('Tahmini teslim') ? h.note : '' })), deliveryNote: '' }));
+  // Müşteri yalnız teslim zamanı değişikliğinin notunu görür (danışman bunu müşteriye iletilecek gerekçe olarak yazar).
   // Teknisyen: yalnız atandığı işler. Ödeme, teslim/bakiye açıklaması, müşteri görüşme notu ve teklif taslağı içeriği gönderilmez.
   else jobs = jobs.filter(j => j.technicianId === a.userId).map(j => ({
     ...j, payments: [], deliveryNote: '',
@@ -58,6 +60,11 @@ export function visibleState(s: State, a: Actor): State {
     stockItems: [], stockMovements: [],
     technicianAwards: a.role === 'technician' ? (s.technicianAwards ?? []).filter(x => x.technicianId === a.userId) : [],
   };
+}
+/** Giriş öncesi sayfalar için yalnız firma adı ve görünüm (kişisel veri içermez). */
+export async function publicBranding() {
+  const row = (await db().query("select company->>'name' as name, branding from settings where id=1")).rows[0];
+  return { name: row?.name ?? 'HEB Servis', branding: normalizeBranding(row?.branding) };
 }
 export async function snapshot(a: Actor) {
   const { state, revision } = await readState();

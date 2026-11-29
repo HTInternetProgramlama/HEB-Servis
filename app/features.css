@@ -1,0 +1,97 @@
+/* ═════════ Firma görünümü (Ayarlar › Görünüm) ═════════ */
+.banner.info { background: var(--info-bg); border-color: var(--info-line); color: var(--info); align-items: center; flex-wrap: wrap }
+.logo-img { display: block; max-height: 36px; max-width: 168px; width: auto; object-fit: contain }
+.logo.custom { gap: 9px; min-width: 0 }
+.logo.custom .logo-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 120px }
+.appearance { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 16px; align-items: start }
+.appearance-main, .appearance-side { display: grid; gap: 16px; min-width: 0 }
+.logo-drop { display: grid; gap: 10px; margin-bottom: 14px }
+.logo-preview { display: flex; align-items: center; min-height: 64px; padding: 14px 16px; border: 1px dashed var(--line-strong); border-radius: var(--radius); background: var(--surface-2) }
+.preset-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px }
+.preset { display: flex; align-items: center; gap: 9px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--ink-2); font-size: 13px; text-align: left; cursor: pointer }
+.preset:hover { border-color: var(--line-strong) }
+.preset.active { border-color: var(--accent); box-shadow: var(--focus-ring); color: var(--ink) }
+.preset-swatch { position: relative; flex-shrink: 0; width: 26px; height: 26px; border-radius: 7px; overflow: hidden }
+.preset-swatch i { position: absolute; inset: 0 auto 0 0; width: 9px }
+.color-pick { display: flex; gap: 8px; align-items: center }
+.color-pick input[type="color"] { width: 44px; height: 36px; padding: 2px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--surface); cursor: pointer }
+.color-pick input.mono { width: 110px; text-transform: lowercase }
+.theme-sample { display: grid; grid-template-columns: 150px 1fr; min-height: 150px; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden }
+.ts-side { display: grid; align-content: start; gap: 6px; padding: 12px 10px; background: var(--side); color: var(--side-ink) }
+.ts-side .logo { transform: scale(.78); transform-origin: left center; margin-bottom: 4px }
+.ts-link { display: flex; align-items: center; gap: 7px; padding: 6px 8px; border-radius: var(--radius-sm); font-size: 12.5px }
+.ts-link.active { background: var(--side-active); color: var(--side-active-ink, var(--ink)); box-shadow: inset 3px 0 0 var(--accent) }
+.ts-body { display: grid; align-content: start; gap: 12px; padding: 14px; background: var(--bg) }
+@media (max-width: 980px) { .appearance { grid-template-columns: minmax(0, 1fr) } }
+@media (max-width: 520px) { .theme-sample { grid-template-columns: minmax(0, 1fr) } }
+
+/* Yan menü stilleri: koyu ve marka renginde */
+:root[data-sidebar] .sidebar { border-right-color: transparent }
+:root[data-sidebar] .side-link:hover { background: rgba(255, 255, 255, .08); color: var(--side-active-ink) }
+:root[data-sidebar] .side-link .icon, :root[data-sidebar] .side-link:hover .icon { color: var(--side-label) }
+:root[data-sidebar] .side-link.active { color: var(--side-active-ink); box-shadow: none }
+:root[data-sidebar] .side-link.active .icon { color: var(--side-active-ink) }
+:root[data-sidebar] .side-branch { background: rgba(255, 255, 255, .06); border-color: rgba(255, 255, 255, .1); color: var(--side-label); box-shadow: none }
+:root[data-sidebar] .side-branch strong, :root[data-sidebar] .side-user strong, :root[data-sidebar] .sidebar .logo { color: var(--side-active-ink) }
+:root[data-sidebar] .side-branch small, :root[data-sidebar] .side-user small { color: var(--side-label) }
+:root[data-sidebar] .side-branch .icon { color: var(--side-active-ink) }
+:root[data-sidebar] .side-user .icon-btn { color: var(--side-ink) }
+:root[data-sidebar] .side-foot { border-top-color: rgba(255, 255, 255, .1) }
+:root[data-sidebar] .side-badge { background: rgba(255, 255, 255, .12); color: var(--side-active-ink) }
+:root[data-sidebar="vurgu"] .side-link.active::before { background: #fff }
+:root[data-sidebar] .ts-link.active { box-shadow: inset 3px 0 0 #fff }
+
+/* ═════════ Teslim takibi: acil / geciken / riskli çerçeveleri ═════════ */
+.job-frame { position: relative }
+.frame-risk { border-color: var(--warn) !important; box-shadow: 0 0 0 1px var(--warn), var(--shadow) !important }
+.frame-urgent { border-color: var(--accent) !important; box-shadow: 0 0 0 1px var(--accent), var(--shadow) !important }
+.frame-late { border-color: var(--bad) !important; box-shadow: 0 0 0 1px var(--bad), var(--shadow) !important }
+.frame-urgent.frame-late { box-shadow: 0 0 0 1px var(--bad), 0 0 0 4px var(--bad-bg) !important }
+.board-card.frame-late { background: linear-gradient(var(--bad-bg), var(--surface) 52px) }
+.board-card.frame-urgent:not(.frame-late) { background: linear-gradient(var(--accent-soft), var(--surface) 52px) }
+.board-card.frame-risk:not(.frame-urgent) { background: linear-gradient(var(--warn-bg), var(--surface) 52px) }
+.urgent-ribbon { position: absolute; top: -1px; right: 12px; z-index: 1; display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px 3px; border-radius: 0 0 6px 6px; background: var(--accent); color: var(--on-accent); font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase }
+.frame-late .urgent-ribbon { background: var(--bad); color: #fff }
+.due { display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; white-space: nowrap; border: 1px solid transparent }
+.due.late { background: var(--bad-bg); color: var(--bad); border-color: var(--bad-line) }
+.due.risk { background: var(--warn-bg); color: var(--warn); border-color: var(--warn-line) }
+.due.today { background: var(--info-bg); color: var(--info); border-color: var(--info-line) }
+.due.ok, .due.ready { background: var(--ok-bg); color: var(--ok); border-color: var(--ok-line) }
+.due.closed { background: var(--surface-3); color: var(--muted) }
+.due.late .icon { animation: due-pulse 1.6s ease-in-out infinite }
+@keyframes due-pulse { 50% { opacity: .35 } }
+@media (prefers-reduced-motion: reduce) { .due.late .icon { animation: none } }
+.prio { display: inline-flex; align-items: center; gap: 3px; padding: 1px 7px; border-radius: 5px; font-size: 11px; font-weight: 700; letter-spacing: .03em; background: var(--accent); color: var(--on-accent); vertical-align: middle }
+tr.row-late > td:first-child { box-shadow: inset 3px 0 0 var(--bad) }
+tr.row-risk > td:first-child { box-shadow: inset 3px 0 0 var(--warn) }
+tr.row-urgent > td:first-child { box-shadow: inset 3px 0 0 var(--accent) }
+tr.row-urgent.row-late > td:first-child { box-shadow: inset 3px 0 0 var(--bad), inset 6px 0 0 var(--accent) }
+tr.row-late > td { background: color-mix(in srgb, var(--bad-bg) 60%, transparent) }
+.delivery-strip { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px }
+.delivery-tile { display: grid; gap: 2px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--ink-2); text-align: left; cursor: pointer; font: inherit; box-shadow: var(--shadow) }
+.delivery-tile:hover { border-color: var(--line-strong) }
+.delivery-tile b { font-size: 22px; font-weight: 650; color: var(--ink); line-height: 1.1; font-variant-numeric: tabular-nums }
+.delivery-tile span { font-size: 13px; font-weight: 550; color: var(--ink-2) }
+.delivery-tile small { font-size: 11.5px; color: var(--muted) }
+.delivery-tile.late { border-color: var(--bad-line); box-shadow: inset 3px 0 0 var(--bad), var(--shadow) }
+.delivery-tile.late b { color: var(--bad) }
+.delivery-tile.risk { border-color: var(--warn-line); box-shadow: inset 3px 0 0 var(--warn), var(--shadow) }
+.delivery-tile.risk b { color: var(--warn) }
+.delivery-tile.urgent { border-color: var(--accent-line); box-shadow: inset 3px 0 0 var(--accent), var(--shadow) }
+.delivery-tile.urgent b { color: var(--accent-ink) }
+.delivery-tile.today { box-shadow: inset 3px 0 0 var(--info), var(--shadow) }
+.delivery-tile.ready { box-shadow: inset 3px 0 0 var(--ok), var(--shadow) }
+.delivery-tile[aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: 1px }
+.delivery-card { display: grid; gap: 12px }
+.delivery-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap }
+.delivery-when { font-size: 20px; font-weight: 650; letter-spacing: -.01em }
+.delivery-bar { height: 6px; border-radius: 3px; background: var(--surface-3); overflow: hidden }
+.delivery-bar i { display: block; height: 100%; background: var(--ok); border-radius: 3px }
+.delivery-bar.risk i { background: var(--warn) } .delivery-bar.late i { background: var(--bad) }
+.suggest { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 12.5px; color: var(--muted) }
+.prio-pick { display: flex; gap: 8px; flex-wrap: wrap }
+.prio-pick label { display: inline-flex; align-items: center; gap: 7px; padding: 7px 12px; border: 1px solid var(--line-strong); border-radius: var(--radius); cursor: pointer; font-size: 13px }
+.prio-pick label:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); font-weight: 600 }
+.prio-pick input { accent-color: var(--accent) }
+@media (max-width: 860px) { .delivery-strip { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
+.link-btn { border: 0; background: none; padding: 0; color: var(--link); font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 2px }

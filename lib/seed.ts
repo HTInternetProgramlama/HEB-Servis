@@ -74,7 +74,7 @@ const flow: JobStatus[] = ['Kabul edildi', 'İnceleniyor', 'Onay bekliyor', 'İ�
 interface JobSpec {
   id: string; no: number; customerId: string; vehicleId: string; serviceId: string; tech: string; advisor: string;
   status: JobStatus; daysAgo: number; complaint: string; lines: EstimateLine[]; paid?: [number, PaymentMethod][] | 'full';
-  fuel?: number; damages?: Job['intake']['damages']; appointmentId?: string; parts?: boolean; secondEstimate?: EstimateLine[]; promiseHours?: number;
+  fuel?: number; damages?: Job['intake']['damages']; appointmentId?: string; parts?: boolean; secondEstimate?: EstimateLine[]; promiseHours?: number; urgent?: boolean;
 }
 
 function iso(day: string, time: string) { return new Date(`${day}T${time}:00+03:00`).toISOString() }
@@ -120,7 +120,7 @@ function buildJob(s: JobSpec, base: string, vehicle: Vehicle, clock: Date): Job 
     intake: { km: vehicle.km, fuel: s.fuel ?? 4, complaint: s.complaint, damages: s.damages ?? [], belongings: s.no % 2 ? 'Yedek anahtar yok, ruhsat torpidoda.' : '', customerAck: true, at: history[0].at, by: advisor },
     inspections, estimates, payments, history,
     promisedAt: s.status === 'Teslim edildi' ? iso(start, '17:00') : new Date(Math.round((clock.getTime() + (s.promiseHours ?? 4) * 3600000) / 1800000) * 1800000).toISOString(),
-    deliveredAt: s.status === 'Teslim edildi' ? history.at(-1)!.at : undefined, createdAt: history[0].at,
+    deliveredAt: s.status === 'Teslim edildi' ? history.at(-1)!.at : undefined, createdAt: history[0].at, priority: s.urgent ? 'Acil' : 'Normal',
   };
 }
 
@@ -146,11 +146,11 @@ export function seed(clock = new Date()): State {
     { id: 'j6', no: 6, customerId: 'c4', vehicleId: 'v6', serviceId: 's-maint', tech: 'u-t3', advisor: 'u-adv2', status: 'Teslim edildi', daysAgo: 3, complaint: 'Filo periyodik bakımı.', lines: [L('p-oil', 600), L('p-oilf'), L('p-airf'), L('p-fuelf'), L('p-cabf'), L('l-maint', 150, 15)], paid: [[400000, 'Havale/EFT']] },
     { id: 'j7', no: 7, customerId: 'c2', vehicleId: 'v2', serviceId: 's-maint', tech: 'u-t1', advisor: 'u-adv1', status: 'Teslim edildi', daysAgo: 1, complaint: 'Yağ bakımı ve silecekler değişecek.', lines: [L('p-oil', 500), L('p-oilf'), L('p-wip'), L('l-maint', 100)], paid: 'full' },
     // Atölyedeki aktif işler
-    { id: 'j8', no: 8, customerId: 'c1', vehicleId: 'v1', serviceId: 's-brake', tech: 'u-t1', advisor: 'u-adv1', status: 'Onay bekliyor', daysAgo: 0, complaint: 'Frenleme sırasında ön taraftan gıcırtı sesi geliyor.', lines: [L('p-padf'), L('p-disc', 200), L('l-brake', 150)], appointmentId: 'a1', fuel: 3, damages: [{ area: 'Ön tampon', kind: 'Çizik', note: 'Sağ köşede 5 cm' }] },
+    { id: 'j8', no: 8, customerId: 'c1', vehicleId: 'v1', serviceId: 's-brake', tech: 'u-t1', advisor: 'u-adv1', status: 'Onay bekliyor', daysAgo: 0, complaint: 'Frenleme sırasında ön taraftan gıcırtı sesi geliyor.', lines: [L('p-padf'), L('p-disc', 200), L('l-brake', 150)], appointmentId: 'a1', urgent: true, fuel: 3, damages: [{ area: 'Ön tampon', kind: 'Çizik', note: 'Sağ köşede 5 cm' }] },
     { id: 'j9', no: 9, customerId: 'c5', vehicleId: 'v4', serviceId: 's-maint', tech: 'u-t2', advisor: 'u-adv1', status: 'İşlemde', daysAgo: 0, complaint: '40.000 km bakımı.', lines: [L('p-oil', 400), L('p-oilf'), L('p-airf'), L('p-cabf'), L('l-maint', 100)], paid: [[200000, 'Kredi kartı']], fuel: 5 },
     { id: 'j10', no: 10, customerId: 'c4', vehicleId: 'v5', serviceId: 's-diag', tech: 'u-t3', advisor: 'u-adv2', status: 'Parça bekliyor', daysAgo: 1, complaint: 'Yükte arka taraftan vuruntu, yol tutuşu bozuk.', lines: [L('l-diag'), L('l-susp', 200)], secondEstimate: [L('p-shock', 200)], fuel: 2, promiseHours: 50, damages: [{ area: 'Sol arka kapı', kind: 'Göçük', note: 'Yükleme hasarı' }, { area: 'Arka tampon', kind: 'Çizik', note: '' }] },
     { id: 'j11', no: 11, customerId: 'c1', vehicleId: 'v10', serviceId: 's-maint', tech: 'u-t2', advisor: 'u-adv2', status: 'Teslime hazır', daysAgo: 1, complaint: 'Bakım ve akü zayıf, sabah zor çalışıyor.', lines: [L('p-oil', 500), L('p-oilf'), L('p-fuelf'), L('p-bat'), L('l-maint', 120)], paid: [[300000, 'Kredi kartı']] },
-    { id: 'j12', no: 12, customerId: 'c3', vehicleId: 'v3', serviceId: 's-diag', tech: 'u-t3', advisor: 'u-adv1', status: 'İnceleniyor', daysAgo: 0, complaint: 'Hararet göstergesi yükseliyor, antifriz eksiliyor.', lines: [L('l-diag'), L('p-cool', 600)], fuel: 6, promiseHours: -1 },
+    { id: 'j12', no: 12, customerId: 'c3', vehicleId: 'v3', serviceId: 's-diag', tech: 'u-t3', advisor: 'u-adv1', status: 'İnceleniyor', daysAgo: 0, complaint: 'Hararet göstergesi yükseliyor, antifriz eksiliyor.', lines: [L('l-diag'), L('p-cool', 600)], fuel: 6, promiseHours: -1, urgent: true },
   ];
   // j10 için ikinci sürüm gönderildiği için iş onay bekliyor olmalı; seed bunu açıkça ayarlar.
   const jobs = specs.map(s => buildJob(s, base, v(s.vehicleId), clock));
