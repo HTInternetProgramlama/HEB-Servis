@@ -98,40 +98,74 @@ tr.row-late > td { background: color-mix(in srgb, var(--bad-bg) 60%, transparent
 .only-sm { display: none }
 @media (max-width: 720px) { .only-sm { display: block; margin-top: 4px } }
 
-/* ═════════ Site asistanı (sağ alt) ═════════ */
-.asst-fab { position: fixed; z-index: 90; right: calc(20px + env(safe-area-inset-right, 0px)); bottom: calc(20px + env(safe-area-inset-bottom, 0px)); display: inline-flex; align-items: center; gap: 8px; height: 48px; padding: 0 18px 0 14px; border: 0; border-radius: 999px; background: var(--accent); color: var(--on-accent); font: 600 14px var(--font); box-shadow: var(--shadow-pop); cursor: pointer; transition: transform .15s var(--ease) }
-.asst-fab:hover { transform: translateY(-1px) }
-.asst-fab:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px }
-.asst-fab.open { width: 48px; padding: 0; justify-content: center }
-.asst-panel { position: fixed; z-index: 90; right: calc(20px + env(safe-area-inset-right, 0px)); bottom: calc(80px + env(safe-area-inset-bottom, 0px)); width: min(380px, calc(100vw - 32px)); height: min(580px, calc(100vh - 120px)); display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow-pop); overflow: hidden; font-family: var(--font); color: var(--ink) }
-.asst-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--line); background: var(--surface-2) }
-.asst-head strong { display: block; font-size: 14.5px }
-.asst-head small { display: block; color: var(--muted); font-size: 11.5px }
-.asst-mode button { height: 26px; padding: 0 10px; font-size: 12px }
-.asst-mode button:disabled { opacity: .45; cursor: not-allowed }
-.asst-list { overflow-y: auto; padding: 14px; display: grid; align-content: start; gap: 10px; scrollbar-width: thin }
-.asst-msg { max-width: 88%; display: grid; gap: 6px; padding: 9px 12px; border-radius: 12px; font-size: 13.5px; line-height: 1.45 }
-.asst-msg p { margin: 0 }
-.asst-msg ul { margin: 0; padding-left: 16px; display: grid; gap: 2px; font-size: 13px }
-.asst-msg.bot { justify-self: start; background: var(--surface-3); border-bottom-left-radius: 4px }
-.asst-msg.user { justify-self: end; background: var(--accent); color: var(--on-accent); border-bottom-right-radius: 4px }
-.asst-actions { display: flex; flex-wrap: wrap; gap: 6px }
-.asst-actions .btn { gap: 4px; background: var(--surface) }
-.asst-engine { font: 500 10.5px var(--mono); color: var(--muted) }
+/* ═════════ Yardım masası (sağ alt): uygulamanın kart dili, baloncuk yok ═════════ */
+.asst-fab { position: fixed; z-index: 90; right: calc(20px + env(safe-area-inset-right, 0px)); bottom: calc(20px + env(safe-area-inset-bottom, 0px)); display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); color: var(--ink); font: 550 13.5px var(--font); box-shadow: var(--shadow-md); cursor: pointer }
+.asst-fab .icon { color: var(--accent) }
+.asst-fab:hover { border-color: var(--ink-2) }
+.asst-fab:focus-visible { outline: none; box-shadow: var(--focus-ring), var(--shadow-md) }
+.asst-fab.open { background: var(--surface-3) }
+.asst-panel { position: fixed; z-index: 90; right: calc(20px + env(safe-area-inset-right, 0px)); bottom: calc(70px + env(safe-area-inset-bottom, 0px)); width: min(380px, calc(100vw - 32px)); height: min(560px, calc(100vh - 110px)); display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto auto; background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius); box-shadow: var(--shadow-md); overflow: hidden; font-family: var(--font); color: var(--ink) }
+.asst-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px 10px 14px; border-bottom: 1px solid var(--line) }
+.asst-title strong { display: block; font-size: 14px; font-weight: 650 }
+.asst-title small { display: block; color: var(--muted); font-size: 11.5px }
+.asst-mode { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted) }
+.asst-mode select { height: 28px; padding: 0 6px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); font: inherit; font-size: 12.5px }
+.asst-hint { margin: 0; padding: 6px 14px; font-size: 11.5px; color: var(--muted); background: var(--surface-2); border-bottom: 1px solid var(--line) }
+.asst-list { overflow-y: auto; padding: 4px 0 8px; display: grid; align-content: start; scrollbar-width: thin }
+.asst-row { display: grid; gap: 5px; padding: 10px 14px; font-size: 13.5px; line-height: 1.5; border-bottom: 1px solid var(--line) }
+.asst-row header { display: flex; justify-content: space-between; align-items: baseline; gap: 8px }
+.asst-row header b { font-size: 11.5px; font-weight: 650; letter-spacing: .02em; color: var(--muted); text-transform: uppercase }
+.asst-row.bot header b { color: var(--accent-ink) }
+.asst-row time { font: 11px var(--mono); color: var(--subtle) }
+.asst-row.user { background: var(--surface-2) }
+.asst-row p { margin: 0; overflow-wrap: anywhere }
+.asst-row ul { margin: 0; padding-left: 16px; display: grid; gap: 2px; font-size: 13px; color: var(--ink-2) }
+.asst-actions { display: grid; gap: 4px; margin-top: 2px }
+.asst-link { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); font: 500 13px var(--font); text-align: left; cursor: pointer }
+.asst-link:hover { border-color: var(--accent); color: var(--accent-ink) }
+.asst-link .icon { color: var(--muted) }
+.asst-engine { font: 10.5px var(--mono); color: var(--subtle) }
 .asst-notice { color: var(--warn); font-size: 11.5px }
-.asst-chips { display: flex; gap: 6px; overflow-x: auto; padding: 8px 12px; border-top: 1px solid var(--line); scrollbar-width: thin }
-.asst-chips .chip { flex-shrink: 0; white-space: nowrap }
+.asst-wait { margin: 0; padding: 10px 14px; font-size: 12.5px; color: var(--muted) }
+.asst-menu { display: grid; margin: 8px 14px 0; border: 1px solid var(--line); border-radius: var(--radius-sm); overflow: hidden }
+.asst-menu button { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 12px; border: 0; border-bottom: 1px solid var(--line); background: var(--surface); color: var(--ink); font: 500 13px var(--font); text-align: left; cursor: pointer }
+.asst-menu button:last-child { border-bottom: 0 }
+.asst-menu button:hover, .asst-menu button:focus-visible { background: var(--surface-2); outline: none; color: var(--accent-ink) }
+.asst-menu .icon { color: var(--subtle) }
+.asst-quick { display: flex; gap: 6px; overflow-x: auto; padding: 8px 12px; border-top: 1px solid var(--line); scrollbar-width: thin }
+.asst-quick button { flex-shrink: 0; height: 26px; padding: 0 9px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink-2); font: 500 12px var(--font); white-space: nowrap; cursor: pointer }
+.asst-quick button:hover { border-color: var(--accent); color: var(--accent-ink) }
 .asst-input { display: flex; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--line) }
-.asst-input input { flex: 1; min-width: 0; height: 36px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); color: var(--ink); font: inherit; font-size: 13.5px }
+.asst-input input { flex: 1; min-width: 0; height: 34px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); font: inherit; font-size: 13.5px }
 .asst-input input:focus { outline: none; border-color: var(--accent); box-shadow: var(--focus-ring) }
-.asst-typing { display: inline-flex; gap: 4px; padding: 3px 0 }
-.asst-typing i { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); animation: asst-dot 1s infinite ease-in-out }
-.asst-typing i:nth-child(2) { animation-delay: .15s } .asst-typing i:nth-child(3) { animation-delay: .3s }
-@keyframes asst-dot { 50% { opacity: .25; transform: translateY(-2px) } }
-.toasts { bottom: calc(84px + env(safe-area-inset-bottom, 0px)) }
 @media print { .asst-fab, .asst-panel { display: none !important } }
 @media (max-width: 600px) {
-  .asst-fab span { display: none }
-  .asst-fab { width: 52px; height: 52px; padding: 0; justify-content: center; right: calc(16px + env(safe-area-inset-right, 0px)); bottom: calc(16px + env(safe-area-inset-bottom, 0px)) }
-  .asst-panel { right: 8px; left: 8px; width: auto; bottom: calc(76px + env(safe-area-inset-bottom, 0px)); height: min(70vh, 560px) }
+  .asst-fab { right: calc(12px + env(safe-area-inset-right, 0px)); bottom: calc(12px + env(safe-area-inset-bottom, 0px)) }
+  .asst-panel { right: 8px; left: 8px; width: auto; bottom: calc(60px + env(safe-area-inset-bottom, 0px)); height: min(72vh, 560px) }
 }
+
+/* ═════════ Sohbet görünümü (Atölyeye sor, Görünüm asistanı): kayıt satırları ═════════ */
+.chat-box { display: grid; grid-template-rows: minmax(0, 1fr) auto; height: min(560px, 70vh); border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); overflow: hidden }
+.chat-box.compact { height: min(440px, 62vh) }
+.chat-log { overflow-y: auto; display: grid; align-content: start; scrollbar-width: thin }
+.chat-msg { display: grid; gap: 6px; padding: 12px 16px; border-bottom: 1px solid var(--line); font-size: 14px; line-height: 1.55; min-width: 0 }
+.chat-msg::before { font-size: 11.5px; font-weight: 650; letter-spacing: .02em; text-transform: uppercase; color: var(--muted) }
+.chat-msg.user { background: var(--surface-2) }
+.chat-msg.user::before { content: 'Siz' }
+.chat-msg.assistant::before { content: 'Asistan'; color: var(--accent-ink) }
+.chat-msg p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; max-width: 72ch }
+.chat-msg .ai-points { margin: 0 }
+.chat-engine { font: 10.5px var(--mono); color: var(--subtle) }
+.chat-notice { display: inline-flex; gap: 5px; align-items: center; color: var(--warn); font-size: 12px }
+.chat-empty { display: grid; gap: 12px; padding: 18px 16px; color: var(--muted) }
+.chat-empty p { margin: 0; max-width: 60ch }
+.chat-empty .chips { display: grid; gap: 0; border: 1px solid var(--line); border-radius: var(--radius-sm); overflow: hidden }
+.chat-empty .chip { justify-content: flex-start; height: auto; padding: 9px 12px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: var(--surface); color: var(--ink); text-align: left; font-size: 13.5px }
+.chat-empty .chip:last-child { border-bottom: 0 }
+.chat-empty .chip:hover { background: var(--surface-2); color: var(--accent-ink) }
+.chat-input { display: flex; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--line); background: var(--surface) }
+.chat-input textarea { flex: 1; min-width: 0; resize: none; min-height: 40px; max-height: 120px; padding: 9px 12px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); color: var(--ink); font: inherit; font-size: 14px; field-sizing: content }
+.chat-input textarea:focus { outline: none; border-color: var(--accent); box-shadow: var(--focus-ring) }
+.chat-input .btn { align-self: end; height: 40px }
+/* Asistan paneli açıkken bildirimler üste taşınır, giriş kutusunu örtmez. */
+body:has(.asst-panel) .toasts { bottom: auto; top: calc(72px + env(safe-area-inset-top, 0px)) }

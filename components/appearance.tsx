@@ -3,7 +3,8 @@ import { useRef, useState } from 'react';
 import { Button, Card, Field } from './ui';
 import { Icon } from './icons';
 import { BrandLogo } from './brand-logo';
-import { contrast, defaultBranding, LOGO_MAX_CHARS, normalizeBranding, type Branding, type FontChoice, type Radius, type SidebarStyle, type ThemeMode } from '@/lib/branding';
+import { ChatInput, ChatLog, useChat } from './chat';
+import { buttonStyles, fills, densities, cardStyles, menus, fontScales, contrast, defaultBranding, LOGO_MAX_CHARS, normalizeBranding, type Branding, type FontChoice, type Radius, type SidebarStyle, type ThemeMode } from '@/lib/branding';
 
 export const presets: { name: string; b: Partial<Branding> }[] = [
   { name: 'Atölye turuncu', b: { accent: '#d9480f', sidebar: 'açık', radius: 'standart', font: 'modern' } },
@@ -19,7 +20,7 @@ const sidebarLabel: Record<SidebarStyle, string> = { 'açık': 'Açık', koyu: '
 const radiusLabel: Record<Radius, string> = { keskin: 'Keskin', standart: 'Standart', yuvarlak: 'Yuvarlak' };
 const fontLabel: Record<FontChoice, string> = { modern: 'Modern (Geist)', sistem: 'Sistem', klasik: 'Klasik (serif)' };
 
-function Seg<T extends string>({ value, options, labels, onChange, label }: { value: T; options: T[]; labels: Record<T, string>; onChange: (v: T) => void; label: string }) {
+function Seg<T extends string>({ value, options, labels, onChange, label }: { value: T; options: readonly T[]; labels: Record<T, string>; onChange: (v: T) => void; label: string }) {
   return <div className="field"><span className="field-label">{label}</span><div className="seg" role="radiogroup" aria-label={label}>
     {options.map(o => <button type="button" key={o} role="radio" aria-checked={value === o} className={value === o ? 'active' : ''} onClick={() => onChange(o)}>{labels[o]}</button>)}
   </div></div>;
@@ -87,18 +88,25 @@ export function AppearanceEditor({ value, onChange, assistant = true }: { value:
           <Seg label="Yan menü" value={b.sidebar} options={['açık', 'koyu', 'vurgu']} labels={sidebarLabel} onChange={sidebar => set({ sidebar })} />
           <Seg label="Köşeler" value={b.radius} options={['keskin', 'standart', 'yuvarlak']} labels={radiusLabel} onChange={radius => set({ radius })} />
           <Seg label="Yazı tipi" value={b.font} options={['modern', 'sistem', 'klasik']} labels={fontLabel} onChange={font => set({ font })} />
+          <Seg label="Düğme köşesi" value={b.buttons} options={buttonStyles} labels={{ köşeli: 'Köşeli', standart: 'Standart', hap: 'Hap' }} onChange={buttons => set({ buttons })} />
+          <Seg label="Birincil düğme" value={b.buttonFill} options={fills} labels={{ dolu: 'Dolu', çerçeve: 'Çerçeve', yumuşak: 'Yumuşak' }} onChange={buttonFill => set({ buttonFill })} />
+          <Seg label="Boşluk yoğunluğu" value={b.density} options={densities} labels={{ sıkı: 'Sıkı', normal: 'Normal', ferah: 'Ferah' }} onChange={density => set({ density })} />
+          <Seg label="Kart görünümü" value={b.cards} options={cardStyles} labels={{ gölgeli: 'Gölgeli', çizgili: 'Çizgili', düz: 'Düz' }} onChange={cards => set({ cards })} />
+          <Seg label="Masaüstü menüsü" value={b.menu} options={menus} labels={{ geniş: 'Geniş', dar: 'Dar (simgeli)' }} onChange={menu => set({ menu })} />
+          <Seg label="Yazı boyutu" value={b.fontScale} options={fontScales} labels={{ küçük: 'Küçük', normal: 'Normal', büyük: 'Büyük' }} onChange={fontScale => set({ fontScale })} />
         </div>
         <p className="small muted mt">Kullanıcı kendi cihazında açık/koyu düğmesine basarsa onun seçimi geçerli olur. Değişiklikler kaydetmeden önce bu ekranda önizlenir.</p>
         <div className="btn-row mt"><Button onClick={() => onChange({ ...defaultBranding, ...(b.logo ? { logo: b.logo } : {}), ...(b.brandName ? { brandName: b.brandName } : {}) })}>Varsayılan renklere dön</Button></div>
       </Card>
     </div>
     <div className="appearance-side">
-      {assistant && <ThemeAssistant onPatch={p => set(p)} />}
+      {assistant && <ThemeAssistant current={b} onPatch={p => set(p)} />}
       <Card title="Önizleme">
-        <div className="theme-sample">
-          <div className="ts-side"><BrandLogo /><span className="ts-link active"><Icon name="wrench" size={14} />Atölye panosu</span><span className="ts-link"><Icon name="calendar" size={14} />Randevular</span></div>
+        <div className={"theme-sample " + (b.menu === 'dar' ? 'sample-narrow' : '')}>
+          <div className="ts-side"><BrandLogo /><span className="ts-link active" title="Atölye panosu"><Icon name="wrench" size={14} /><span>Atölye panosu</span></span><span className="ts-link" title="Randevular"><Icon name="calendar" size={14} /><span>Randevular</span></span></div>
           <div className="ts-body">
             <div className="btn-row"><button type="button" className="btn primary sm">Kaydet</button><button type="button" className="btn sm">Vazgeç</button></div>
+            <div className="card mt"><div className="card-head"><h2>Servis kartı örneği</h2></div><div className="card-body">Bakım ve son kontrol</div><table className="table"><thead><tr><th>İşlem</th><th>Durum</th></tr></thead><tbody><tr><td>Periyodik bakım</td><td>Hazır</td></tr><tr><td>Fren kontrolü</td><td>İşlemde</td></tr></tbody></table></div>
             <p className="small">Bağlantı örneği: <a href="#onizleme" onClick={e => e.preventDefault()}>iş emri İE-0012</a></p>
             <div className="btn-row"><span className="tag red">Gecikti</span><span className="tag orange">Acil</span><span className="tag green">Zamanında</span></div>
           </div>
@@ -108,36 +116,25 @@ export function AppearanceEditor({ value, onChange, assistant = true }: { value:
   </div>;
 }
 
-const ideas = ['Lacivert, koyu menü, keskin köşeler', 'Sıcak ve samimi bir aile işletmesi', 'Premium, lüks araç servisi', 'Elektrikli araç uzmanı, çevreci'];
-/** Tarifi görünüme çevirir. Basit tarifler sunucuda yerel kurallarla (ücretsiz) çözülür; gerisi kısa bir model çağrısıdır. */
-export function ThemeAssistant({ onPatch }: { onPatch: (p: Partial<Branding>) => void }) {
-  const [text, setText] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [out, setOut] = useState<{ note: string; engine: string; ai: boolean; notice?: string } | null>(null);
-  const [error, setError] = useState('');
-  const go = async (t = text) => {
-    if (t.trim().length < 3) return;
-    setText(t); setBusy(true); setError(''); setOut(null);
-    try {
-      const r = await fetch('/api/ai/assist', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ task: 'theme', text: t }) });
-      const d = await r.json(); if (!r.ok) throw new Error(d.error || 'İstek tamamlanamadı.');
-      if (d.patch && Object.keys(d.patch).length) onPatch(d.patch);
-      setOut(d);
-    } catch (e) { setError(e instanceof Error ? e.message : 'İstek tamamlanamadı.') } finally { setBusy(false) }
-  };
-  return <Card title="Yapay zekâ ile tarif et" sub="İstediğiniz görünümü kendi cümlenizle yazın; önizlemeye uygulanır, kaydetmeden kalıcı olmaz.">
-    <form className="ask-box" onSubmit={e => { e.preventDefault(); void go() }}>
-      <Icon name="sparkle" size={17} />
-      <input value={text} onChange={e => setText(e.target.value)} maxLength={300} placeholder="Ör. bordo, yuvarlak köşeli, koyu tema" aria-label="Görünüm tarifi" />
-      <Button type="submit" variant="primary" disabled={busy || text.trim().length < 3}>{busy ? '…' : 'Uygula'}</Button>
-    </form>
-    <div className="chips">{ideas.map(x => <button type="button" key={x} className="chip" disabled={busy} onClick={() => void go(x)}>{x}</button>)}</div>
-    {error && <div className="banner bad">{error}</div>}
-    {out && <div className="ai-answer">
-      {out.notice && <div className="banner warn"><Icon name="alert" size={15} />{out.notice}</div>}
-      <div className="ai-meta"><span className={'tag ' + (out.ai ? 'ai' : '')}>{out.ai ? 'Yapay zekâ' : 'Ücretsiz'}</span>{out.engine}</div>
-      <p className="small">{out.note}</p>
-    </div>}
-    <p className="small muted">Renk adları, “koyu tema”, “yuvarlak köşe”, “koyu menü” gibi tarifler model çağrısı yapmadan çözülür.</p>
+const ideas = ['Lacivert, koyu menü, keskin köşeler', 'Sıcak ve samimi bir aile işletmesi', 'Premium, lüks araç servisi', 'Şu anki görünüm hakkında ne düşünüyorsun?'];
+const fieldName: Record<string, string> = { accent: 'renk', mode: 'tema', radius: 'köşeler', sidebar: 'menü', font: 'yazı tipi', buttons: 'düğme köşesi', buttonFill: 'düğme stili', density: 'yoğunluk', cards: 'kartlar', menu: 'menü genişliği', fontScale: 'yazı boyutu' };
+/** Görünümü sohbetle düzenler. Basit tarifler sunucuda yerel kurallarla (ücretsiz) çözülür; gerisi kısa bir model çağrısıdır. */
+export function ThemeAssistant({ onPatch, current }: { onPatch: (p: Partial<Branding>) => void; current?: Branding }) {
+  const chat = useChat();
+  const send = (text: string) => void chat.send(text, async history => {
+    const r = await fetch('/api/ai/assist', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ task: 'theme', text, history, current: current && { ...current, logo: undefined } }) });
+    const d = await r.json(); if (!r.ok) throw new Error(d.error || 'İstek tamamlanamadı.');
+    const patch = (d.patch ?? {}) as Partial<Branding>;
+    const before = normalizeBranding(current), changed = Object.keys(patch).filter(k => JSON.stringify(patch[k as keyof Branding]) !== JSON.stringify(before[k as keyof Branding]));
+    if (changed.length) onPatch(patch);
+    return { text: d.note, engine: d.ai ? d.engine : 'Yerel kural · ücretsiz', ai: d.ai, notice: d.notice,
+      extra: changed.length ? <div className="chips">{changed.map(k => <span key={k} className="tag green">{fieldName[k] ?? k}: {String(patch[k as keyof Branding])}</span>)}</div> : undefined };
+  });
+  return <Card title="Yapay zekâ ile tasarla" sub="Sohbet ederek görünümü değiştirin; “biraz daha koyu”, “sence nasıl?” gibi devam edebilirsiniz. Kaydetmeden kalıcı olmaz.">
+    <div className="chat-box compact">
+      <ChatLog msgs={chat.msgs} busy={chat.busy} empty={<div className="chat-empty"><p>İstediğiniz görünümü anlatın.</p><div className="chips">{ideas.map(x => <button type="button" key={x} className="chip" disabled={chat.busy} onClick={() => send(x)}>{x}</button>)}</div></div>} />
+      <ChatInput id="theme-text" busy={chat.busy} onSend={send} min={3} placeholder="Ör. bordo, yuvarlak köşeli, koyu tema" />
+    </div>
+    <p className="small muted">Renk adları, “koyu tema”, “yuvarlak köşe” gibi kısa tarifler model çağrısı yapmadan çözülür.</p>
   </Card>;
 }

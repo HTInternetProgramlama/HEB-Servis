@@ -1,5 +1,5 @@
 import type { Command } from '../command-list';
-import { isLogo } from '../branding';
+import { isLogo, appearanceOptions } from '../branding';
 type Check = (value: unknown) => boolean;
 const str: Check = v => typeof v === 'string' && v.length <= 2000;
 const num: Check = v => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= Number.MAX_SAFE_INTEGER;
@@ -21,7 +21,7 @@ const settings = object({
   workStart: str, workEnd: str, breakStart: str, breakEnd: str, workDays: list(one(1, 2, 3, 4, 5, 6, 7)), vatRate: num, serviceIntervalKm: num, serviceIntervalMonths: num,
   resources: list(object({ id: str, name: str, kind: one('Lift', 'Kontrol', 'Hizmet'), active: bool })),
   services: list(object({ id: str, name: str, duration: num, catalogIds: list(str) })),
-  branding: optional(object({ accent: str, mode: one('system', 'light', 'dark'), radius: one('keskin', 'standart', 'yuvarlak'), sidebar: one('açık', 'koyu', 'vurgu'), font: one('modern', 'sistem', 'klasik'), brandName: optional(str), logo: optional(v => v === '' || isLogo(v)) })),
+  branding: optional(object({ buttons: optional(one(...appearanceOptions.buttons)), buttonFill: optional(one(...appearanceOptions.buttonFill)), density: optional(one(...appearanceOptions.density)), cards: optional(one(...appearanceOptions.cards)), menu: optional(one(...appearanceOptions.menu)), fontScale: optional(one(...appearanceOptions.fontScale)), accent: str, mode: one('system', 'light', 'dark'), radius: one('keskin', 'standart', 'yuvarlak'), sidebar: one('açık', 'koyu', 'vurgu'), font: one('modern', 'sistem', 'klasik'), brandName: optional(str), logo: optional(v => v === '' || isLogo(v)) })),
 });
 const specs: Record<Command['name'], Check[]> = {
   addCustomer: [customer], updateCustomer: [str, customer], addVehicle: [vehicle], updateVehicle: [str, vehicle],

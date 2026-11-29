@@ -6,7 +6,7 @@
  */
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useStore } from './store';
-import { brandingCss, normalizeBranding, type Branding } from '@/lib/branding';
+import { appearanceOptions, type AppearanceKey, defaultBranding, brandingCss, normalizeBranding, type Branding } from '@/lib/branding';
 
 import { BRAND_CACHE } from '@/lib/branding-boot';
 
@@ -41,6 +41,7 @@ export function useBranding(): Branding { return useResolved().branding }
 export function BrandTheme() {
   const { branding: b, resolved } = useResolved();
   const css = brandingCss(b);
+  const options = JSON.stringify(Object.fromEntries((Object.keys(appearanceOptions) as AppearanceKey[]).map(k => [k, b[k]])));
   useEffect(() => {
     // Oturum/herkese açık ayar gelmeden önbellekteki görünüm ezilmez.
     if (!resolved) return;
@@ -49,11 +50,15 @@ export function BrandTheme() {
     if (!tag) { tag = document.createElement('style'); tag.id = 'heb-brand-style'; document.head.appendChild(tag); }
     tag.textContent = css;
     if (b.sidebar === 'açık') delete root.dataset.sidebar; else root.dataset.sidebar = b.sidebar;
+    const attrs = JSON.parse(options) as Pick<Branding, AppearanceKey>;
+    for (const key of Object.keys(appearanceOptions) as AppearanceKey[]) {
+      if (attrs[key] === defaultBranding[key]) delete root.dataset[key]; else root.dataset[key] = attrs[key];
+    }
     let chosen: string | null = null;
     try { chosen = localStorage.getItem('heb-theme') } catch { /* gizli sekme */ }
     if (chosen !== 'light' && chosen !== 'dark') root.dataset.theme = b.mode === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : b.mode;
-    try { localStorage.setItem(BRAND_CACHE, JSON.stringify({ css, mode: b.mode, sidebar: b.sidebar })) } catch { /* kota/gizli sekme */ }
-  }, [css, b.mode, b.sidebar, resolved]);
+    try { localStorage.setItem(BRAND_CACHE, JSON.stringify({ css, mode: b.mode, sidebar: b.sidebar, ...attrs })) } catch { /* kota/gizli sekme */ }
+  }, [css, b.mode, b.sidebar, options, resolved]);
   return null;
 }
 

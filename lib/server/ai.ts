@@ -8,7 +8,7 @@ import { amountDue, approvedEstimate, balance, can, estimateTotals, latestEstima
 import { plateText, today } from '../format';
 import { generateTechnicalDraft, type Suggestion, type TechnicalInput } from '../advisor';
 import { maskPersonal } from '../privacy';
-import { isHex, parseThemeRequest } from '../branding';
+import { isHex, normalizeBranding, parseThemeRequest, type Branding } from '../branding';
 import { deliveryInfo, isUrgent } from '../delivery';
 import { allowedRoute, guideContext, siteMap } from '../assistant';
 import type { Actor } from '../types';
@@ -226,10 +226,19 @@ export async function aiStatus(actor: Actor) {
 }
 
 /* ───────── 1) Atölye verisine soru ───────── */
+/* ───────── Sohbet geçmişi: son 6 mesaj, maskelenmiş, mesaj başı 400 karakter ───────── */
+const CHAT_STYLE = 'Sohbet eder gibi doğal, samimi ama profesyonel konuş ve önceki konuşmadan devam et. Kullanıcı görüş veya yorum isterse gerekçesiyle kendi değerlendirmeni açıkça söyle.';
+function conversation(raw: unknown, names: string[]): string {
+  if (!Array.isArray(raw)) return '';
+  const turns = raw.slice(-6).filter((t): t is { role: string; text: string } => !!t && typeof t === 'object' && ['user', 'assistant'].includes((t as { role?: unknown }).role as string) && typeof (t as { text?: unknown }).text === 'string')
+    .map(t => `${t.role === 'user' ? 'Kullanıcı' : 'Asistan'}: ${maskPersonal(t.text.slice(0, 400), names)}`);
+  return turns.length ? `Önceki konuşma (eskiden yeniye):\n${turns.join('\n')}\n\n` : '';
+}
+
 const Answer = z.object({
   answer: z.string().describe('Soruya doğrudan, 2-5 cümlelik Türkçe cevap. Rakamları verilen veriden al.'),
-  highlights: z.array(z.string()).describe('Cevabı destekleyen en fazla 4 kısa madde (rakamlı).'),
-  actions: z.array(z.string()).describe('Servis müdürü için en fazla 3 somut öneri.'),
+  highlights: z.array(z.string()).describe('Cevabı destekleyen en fazla 4 kısa madde (rakamlı); sohbet cevabında gerekmiyorsa boş liste.'),
+  actions: z.array(z.string()).describe('Servis müdürü için en fazla 3 somut öneri; gerekmiyorsa boş liste.'),
 });
 type St = Awaited<ReturnType<typeof readState>>['state'];
 function snapshotFacts(state: St) {
@@ -253,13 +262,13 @@ function snapshotFacts(state: St) {
     ...openJobs.slice(0, 25).map(j => { const v = state.vehicles.find(x => x.id === j.vehicleId); return `- ${j.no} | ${v ? `${v.brand} ${v.model} ${v.year}` : '?'} | ${serviceName(state, j.serviceId)} | ${j.status} | ${staffName(state, j.technicianId)} | ${fmtDay(j.promisedAt)}${isUrgent(j) ? " | ACİL" : ""}` }),
   ];
 }
-async function ask(actor: Actor, question: unknown) {
+async function ask(actor: Actor, question: unknown, history?: unknown) {
   if (!can(actor, 'reports.read')) return fail(403, 'Bu işlem için yetkiniz yok.');
-  if (typeof question !== 'string' || question.trim().length < 4 || question.length > 500) return fail(400, 'Soru 4-500 karakter olmalı.');
+  if (typeof question !== 'string' || question.trim().length < 2 || question.length > 500) return fail(400, 'Mesaj 2-500 karakter olmalı.');
   const { state } = await readState();
   const facts = snapshotFacts(state);
   const out = await callModel(actor, 'ask', `Sen bir araç servisinin operasyon asistanısın. Yalnız verilen özet veriye dayanarak Türkçe cevap ver.
-Veride olmayan bir şeyi uydurma; bilinmiyorsa açıkça söyle. Müşteri kişisel verisi sana verilmez ve isteme. Kısa ve iş odaklı yaz.`, `Atölye verisi:\n${facts.join('\n')}\n\nSoru: """${maskPersonal(question.trim(), state.customers.map(c => c.name))}"""`, Answer, 1500);
+Veride olmayan bir şeyi uydurma; bilinmiyorsa açıkça söyle. Müşteri kişisel verisi sana verilmez ve isteme. ${CHAT_STYLE}`, `Atölye verisi:\n${facts.join('\n')}\n\n${conversation(history, state.customers.map(c => c.name))}Yeni mesaj: """${maskPersonal(question.trim(), state.customers.map(c => c.name))}"""`, Answer, 900);
   if (out.ok) return { ...out.data, engine: out.engine, ai: true };
   return { answer: 'Yapay zekâ bağlı olmadığı için soruyu yorumlayamadım; atölyenin güncel özeti aşağıda.', highlights: facts.slice(1, 9), actions: [], engine: 'Özet motoru', ai: false, notice: out.notice };
 }
@@ -341,28 +350,33 @@ Yalnız verilen teklif kalemlerini, verilen adlarıyla açıkla; listede olmayan
 
 /* ───────── 4) Görünüm asistanı: tarifi temaya çevirir ─────────
    Önce yerel ayrıştırıcı denenir (ücretsiz). Model yalnız yerelde çözülemeyen tarifler için,
-   ~150 token çıktı ve günde en fazla THEME_DAILY çağrıyla kullanılır. */
+   ~260 token çıktı ve günde en fazla THEME_DAILY çağrıyla kullanılır. */
 const ThemeOut = z.object({
   accent: z.string().describe('Vurgu rengi, #rrggbb. Beyaz zeminde okunur, çok açık olmayan bir ton.'),
   mode: z.enum(['system', 'light', 'dark']), radius: z.enum(['keskin', 'standart', 'yuvarlak']),
   sidebar: z.enum(['açık', 'koyu', 'vurgu']), font: z.enum(['modern', 'sistem', 'klasik']),
-  note: z.string().describe('Seçimi tek kısa cümleyle açıkla.'),
+  buttons: z.enum(['köşeli', 'standart', 'hap']).describe('Düğme köşesi'), buttonFill: z.enum(['dolu', 'çerçeve', 'yumuşak']).describe('Birincil düğme stili'),
+  density: z.enum(['sıkı', 'normal', 'ferah']).describe('Boşluklar'), cards: z.enum(['gölgeli', 'çizgili', 'düz']),
+  menu: z.enum(['geniş', 'dar']).describe('dar: yalnız simgeli yan menü'), fontScale: z.enum(['küçük', 'normal', 'büyük']),
+  note: z.string().describe('Yaptığın değişiklik ve tasarım yorumun, 1-3 cümle, sohbet dili.'),
 });
-async function theme(actor: Actor, text: unknown) {
+async function theme(actor: Actor, text: unknown, history?: unknown, current?: unknown) {
   if (!can(actor, 'settings.write')) return fail(403, 'Görünüm ayarlarını yalnız yönetici değiştirebilir.');
   if (typeof text !== 'string' || text.trim().length < 3 || text.length > 300) return fail(400, 'Görünümü 3-300 karakterle tarif edin.');
   const local = parseThemeRequest(text);
   const words = text.trim().split(/\s+/).length;
   const understood = local.understood.length ? `Anlaşılan: ${local.understood.join(', ')}.` : '';
   // Bilinen kelimelerle anlatılmış kısa tarif: modele gitmeden uygulanır.
-  if (local.understood.length && (words <= 8 || local.understood.length >= 2))
+  const chatting = Array.isArray(history) && history.length > 0;
+  if (local.understood.length && (words <= 8 || local.understood.length >= 2) && !(chatting && /\?|ne dersin|yorum|sence|nasıl/i.test(text)))
     return { patch: local.patch, note: understood, engine: 'Yerel kural (ücretsiz)', ai: false };
   const none = (notice: string) => ({ patch: local.patch, note: understood || 'Tarif anlaşılamadı; renk adı (ör. lacivert), "koyu tema", "yuvarlak köşe" gibi ifadeler deneyin.', engine: 'Yerel kural', ai: false, notice });
   if (await featureToday('theme') >= THEME_DAILY) return none(`Görünüm asistanının günlük model kotası (${THEME_DAILY}) doldu; yerel kurallar kullanıldı.`);
-  const out = await callModel(actor, 'theme', 'Bir oto servis yazılımının arayüz temasını seçiyorsun. Kullanıcının tarifine uyan değerleri seç. Notu Türkçe ve kısa yaz.', `Tarif: «${text.slice(0, 300)}»`, ThemeOut, 150);
+  const now = JSON.stringify(normalizeBranding((current ?? {}) as Partial<Branding>), (k, v) => k === 'logo' ? undefined : v);
+  const out = await callModel(actor, 'theme', `Bir oto servis yazılımının arayüz tasarımcısısın. Kullanıcının isteğine göre görünüm değerlerini seç; istenmeyen değerleri şu anki hâlinde bırak. note alanında yaptığın değişikliği ve tasarım yorumunu 1-3 cümleyle anlat. ${CHAT_STYLE}`, `Şu anki görünüm: ${now}\n${conversation(history, [])}Yeni mesaj: «${text.slice(0, 300)}»`, ThemeOut, 260);
   if (!out.ok) return none(out.notice.replace('şablon/kural motoru', 'yerel kurallar'));
   const d = out.data;
-  const patch = { ...(isHex(d.accent) ? { accent: d.accent.toLowerCase() } : {}), mode: d.mode, radius: d.radius, sidebar: d.sidebar, font: d.font, ...local.patch };
+  const patch = { ...(isHex(d.accent) ? { accent: d.accent.toLowerCase() } : {}), mode: d.mode, radius: d.radius, sidebar: d.sidebar, font: d.font, buttons: d.buttons, buttonFill: d.buttonFill, density: d.density, cards: d.cards, menu: d.menu, fontScale: d.fontScale, ...local.patch };
   return { patch, note: d.note.slice(0, 200), engine: out.engine, ai: true };
 }
 
@@ -370,11 +384,11 @@ async function theme(actor: Actor, text: unknown) {
    Hazır niyetler tarayıcıda ücretsiz çözülür; buraya yalnız anlaşılamayan sorular gelir.
    Model yalnız rolün site haritasındaki bir adrese yönlendirebilir; cevap ~200 token ile sınırlı. */
 const GuideOut = z.object({
-  answer: z.string().describe('Kullanıcıya 1-3 kısa cümlelik Türkçe cevap. Bilmediğin veriyi uydurma.'),
+  answer: z.string().describe('Kullanıcıya 1-4 cümlelik doğal, sohbet dilinde Türkçe cevap. Bilmediğin veriyi uydurma.'),
   route: z.string().nullable().describe('Uygunsa site haritasından TEK bir adres (aynen), yoksa null.'),
   label: z.string().describe('Yönlendirme düğmesi metni, en fazla 4 kelime; route null ise boş.'),
 });
-async function guide(actor: Actor, text: unknown) {
+async function guide(actor: Actor, text: unknown, history?: unknown) {
   if (typeof text !== 'string' || text.trim().length < 2 || text.length > 300) return fail(400, 'Mesaj 2-300 karakter olmalı.');
   if (await featureToday('guide') >= GUIDE_DAILY) return { answer: 'Asistanın bugünkü yapay zekâ kotası doldu. Aşağıdaki hazır seçenekleri kullanabilirsiniz.', ai: false, engine: 'Yerel' };
   const { state } = await readState();
@@ -383,18 +397,18 @@ async function guide(actor: Actor, text: unknown) {
   const names = [...state.customers.filter(c => scoped.customers.some(x => x.id === c.id)).map(c => c.name), ...state.users.map(u => u.name)];
   const roleName = { admin: 'yönetici', advisor: 'servis danışmanı', technician: 'teknisyen', customer: 'müşteri' }[actor.role];
   const out = await callModel(actor, 'guide',
-    `${state.settings.company.name} oto servis yazılımının site içi yardımcısısın. Kullanıcı: ${roleName}. Kısa, net, Türkçe cevap ver; kullanıcıyı doğru ekrana yönlendir. Fiyat, tarih veya kayıt bilgisi uydurma; bilmiyorsan ilgili ekrana yönlendir. Site haritası (adres — ekran):\n${map.map(m => `${m.href} — ${m.title}`).join('\n')}`,
-    `Durum: ${guideContext(scoped, actor)}\nSoru: «${maskPersonal(text.slice(0, 300), names)}»`, GuideOut, 200);
+    `${state.settings.company.name} oto servis yazılımının site içi yardımcısısın. Kullanıcı: ${roleName}. Türkçe cevap ver; gerekiyorsa kullanıcıyı doğru ekrana yönlendir. Fiyat, tarih veya kayıt bilgisi uydurma; bilmiyorsan ilgili ekrana yönlendir. ${CHAT_STYLE} Site haritası (adres — ekran):\n${map.map(m => `${m.href} — ${m.title}`).join('\n')}`,
+    `Durum: ${guideContext(scoped, actor)}\n${conversation(history, names)}Yeni mesaj: «${maskPersonal(text.slice(0, 300), names)}»`, GuideOut, 300);
   if (!out.ok) return { answer: 'Şu an yapay zekâya ulaşamadım. Aşağıdaki hazır seçeneklerden birini deneyin.', ai: false, engine: 'Yerel', notice: out.notice };
   const route = allowedRoute(actor.role, out.data.route) ? out.data.route! : null;
   return { answer: out.data.answer.slice(0, 500), action: route ? { href: route, label: (out.data.label || map.find(m => m.href === route)!.title).slice(0, 40) } : undefined, ai: true, engine: out.engine };
 }
 
 export async function assist(actor: Actor, body: Record<string, unknown>) {
-  if (body.task === 'ask') return ask(actor, body.question);
+  if (body.task === 'ask') return ask(actor, body.question, body.history);
   if (body.task === 'message') return message(actor, body);
   if (body.task === 'explain') return explain(actor, body.jobId);
-  if (body.task === 'theme') return theme(actor, body.text);
-  if (body.task === 'guide') return guide(actor, body.text);
+  if (body.task === 'theme') return theme(actor, body.text, body.history, body.current);
+  if (body.task === 'guide') return guide(actor, body.text, body.history);
   return fail(400, 'Geçersiz yapay zekâ görevi.');
 }

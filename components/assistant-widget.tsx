@@ -28,9 +28,10 @@ function Widget({ state, actor }: { state: State; actor: Actor }) {
   const [ai, setAi] = useState<boolean | null>(null);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
-  const [msgs, setMsgs] = useState<Msg[]>(() => [{ id: ++seq, from: 'bot', text: `Merhaba ${actor.name.split(' ')[0]}, size nasıl yardımcı olabilirim? Hazır seçeneklerden birini seçin ya da yazın.` }]);
+  const [msgs, setMsgs] = useState<Msg[]>(() => [{ id: ++seq, from: 'bot', text: `Merhaba ${actor.name.split(' ')[0]}. Aşağıdan bir konu seçin ya da sorunuzu yazın.` }]);
   const list = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
+  const fab = useRef<HTMLButtonElement>(null);
   const chips = intentsFor(actor).slice(0, actor.role === 'customer' ? 5 : 7);
 
   useEffect(() => { try { if (localStorage.getItem(MODE_KEY) === 'deepseek') setMode('deepseek') } catch { /* gizli sekme */ } }, []);
@@ -39,13 +40,14 @@ function Widget({ state, actor }: { state: State; actor: Actor }) {
   useEffect(() => { if (open) input.current?.focus() }, [open]);
   useEffect(() => {
     if (!open) return;
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { setOpen(false); fab.current?.focus() } };
     window.addEventListener('keydown', esc); return () => window.removeEventListener('keydown', esc);
   }, [open]);
 
   const pick = (m: Mode) => { setMode(m); try { localStorage.setItem(MODE_KEY, m) } catch { /* gizli sekme */ } };
-  const push = (m: Omit<Msg, 'id'>) => setMsgs(x => [...x.slice(-30), { ...m, id: ++seq }]);
-  const reply = (r: Reply, engine = 'Yerel · ücretsiz') => push({ from: 'bot', text: r.text, lines: r.lines, actions: r.actions, engine });
+  const stamps = useRef(new Map<number, string>());
+  const push = (m: Omit<Msg, 'id'>) => { const id = ++seq; stamps.current.set(id, new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })); setMsgs(x => [...x.slice(-30), { ...m, id }]) };
+  const reply = (r: Reply, engine = 'Hazır cevap') => push({ from: 'bot', text: r.text, lines: r.lines, actions: r.actions, engine });
 
   const runIntent = (id: string, label: string) => {
     const intent = intentsFor(actor).find(i => i.id === id); if (!intent) return;
@@ -56,51 +58,61 @@ function Widget({ state, actor }: { state: State; actor: Actor }) {
   const send = async (raw = text) => {
     const q = raw.trim(); if (q.length < 2 || busy) return;
     setText(''); push({ from: 'user', text: q });
+    input.current?.focus();
     const hit = matchIntent(actor, q);
     // DeepSeek modunda da güçlü eşleşme yerelde cevaplanır; bütçe yalnız gerçekten gereken sorulara harcanır.
     if (hit && (mode === 'local' || hit.score >= 2)) { reply(hit.intent.run(state, actor, q, Date.now())); return; }
     if (mode === 'local' || !ai) {
       if (hit) { reply(hit.intent.run(state, actor, q, Date.now())); return; }
-      push({ from: 'bot', text: ai ? 'Bunu hazır seçeneklerle cevaplayamadım. Yukarıdan DeepSeek modunu seçerseniz yapay zekâya sorabilirim.' : 'Bunu hazır seçeneklerle cevaplayamadım. Aşağıdaki seçeneklerden birini deneyin.', engine: 'Yerel · ücretsiz' });
+      push({ from: 'bot', text: ai ? 'Bunu hazır seçeneklerle cevaplayamadım. Yukarıdan DeepSeek modunu seçerseniz yapay zekâya sorabilirim.' : 'Bunu hazır seçeneklerle cevaplayamadım. Aşağıdaki seçeneklerden birini deneyin.', engine: 'Hazır cevap' });
       return;
     }
     setBusy(true);
     try {
-      const r = await fetch('/api/ai/assist', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ task: 'guide', text: q }) });
+      const r = await fetch('/api/ai/assist', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ task: 'guide', text: q, history: msgs.filter(m => m.text).slice(-6).map(m => ({ role: m.from === 'user' ? 'user' : 'assistant', text: [m.text, ...(m.lines ?? [])].join(' ') })) }) });
       const d = await r.json(); if (!r.ok) throw new Error(d.error || 'İstek tamamlanamadı.');
-      push({ from: 'bot', text: d.answer, actions: d.action ? [d.action] : undefined, engine: d.ai ? d.engine : 'Yerel', notice: d.notice });
+      push({ from: 'bot', text: d.answer, actions: d.action ? [d.action] : undefined, engine: d.ai ? d.engine : 'Hazır cevap', notice: d.notice });
     } catch (e) { push({ from: 'bot', text: e instanceof Error ? e.message : 'İstek tamamlanamadı.', engine: 'Hata' }) }
     finally { setBusy(false) }
   };
 
   const go = (href: string) => { router.push(href); if (window.matchMedia('(max-width: 600px)').matches) setOpen(false) };
 
+  const started = msgs.some(m => m.from === 'user');
+  const time = (id: number) => stamps.current.get(id) ?? '';
   return <>
-    <button type="button" className={'asst-fab ' + (open ? 'open' : '')} onClick={() => setOpen(!open)} aria-expanded={open} aria-controls="asst-panel" aria-label={open ? 'Asistanı kapat' : 'Asistanı aç'}>
-      <Icon name={open ? 'x' : 'sparkle'} size={22} />{!open && <span>Asistan</span>}
+    <button ref={fab} type="button" className={'asst-fab ' + (open ? 'open' : '')} onClick={() => setOpen(!open)} aria-expanded={open} aria-controls="asst-panel" aria-label={open ? 'Yardım masasını kapat' : 'Yardım masasını aç'}>
+      <Icon name={open ? 'x' : 'chat'} size={18} /><span>{open ? 'Kapat' : 'Yardım'}</span>
     </button>
-    {open && <section id="asst-panel" className="asst-panel" role="dialog" aria-label="Site asistanı">
+    {open && <section id="asst-panel" className="asst-panel" role="dialog" aria-label="Yardım masası">
       <header className="asst-head">
-        <div><strong>HEB Asistan</strong><small>{mode === 'local' ? 'Hazır cevaplar, ücretsiz' : 'Anlaşılmayan sorular DeepSeek’e gider'}</small></div>
-        <div className="seg asst-mode" role="radiogroup" aria-label="Cevap motoru">
-          <button type="button" role="radio" aria-checked={mode === 'local'} className={mode === 'local' ? 'active' : ''} onClick={() => pick('local')}>Yerel</button>
-          <button type="button" role="radio" aria-checked={mode === 'deepseek'} className={mode === 'deepseek' ? 'active' : ''} disabled={ai === false} title={ai === false ? 'Yapay zekâ anahtarı tanımlı değil' : 'Yalnız hazır cevabı olmayan sorular modele gider'} onClick={() => pick('deepseek')}>DeepSeek</button>
-        </div>
+        <div className="asst-title"><strong>Yardım masası</strong><small>{state.settings.company.branch}</small></div>
+        <label className="asst-mode"><span>Yanıt</span>
+          <select value={mode} onChange={e => pick(e.target.value as Mode)} aria-label="Yanıt kaynağı">
+            <option value="local">Hazır cevaplar</option>
+            <option value="deepseek" disabled={ai === false}>DeepSeek{ai === false ? ' (bağlı değil)' : ''}</option>
+          </select>
+        </label>
       </header>
+      <p className="asst-hint">{mode === 'local' ? 'Kayıtlarınızdan anında, ücretsiz cevap.' : 'Hazır cevabı olmayan sorular DeepSeek ile yanıtlanır; sohbet edebilirsiniz.'}</p>
       <div className="asst-list" ref={list} aria-live="polite">
-        {msgs.map(m => <div key={m.id} className={'asst-msg ' + m.from}>
+        {msgs.map(m => <article key={m.id} className={'asst-row ' + m.from}>
+          <header><b>{m.from === 'user' ? 'Siz' : 'Yardım masası'}</b><time>{time(m.id)}</time></header>
           <p>{m.text}</p>
           {m.lines && <ul>{m.lines.map((l, i) => <li key={i}>{l}</li>)}</ul>}
           {m.notice && <small className="asst-notice">{m.notice}</small>}
-          {m.actions && <div className="asst-actions">{m.actions.map(a => <button type="button" key={a.href + a.label} className="btn sm" onClick={() => go(a.href)}>{a.label}<Icon name="arrow" size={12} /></button>)}</div>}
-          {m.engine && <span className="asst-engine">{m.engine}</span>}
-        </div>)}
-        {busy && <div className="asst-msg bot"><p className="asst-typing"><i /><i /><i /></p></div>}
+          {m.actions && <div className="asst-actions">{m.actions.map(a => <button type="button" key={a.href + a.label} className="asst-link" onClick={() => go(a.href)}>{a.label}<Icon name="right" size={13} /></button>)}</div>}
+          {m.engine && m.from === 'bot' && <span className="asst-engine">{m.engine}</span>}
+        </article>)}
+        {busy && <p className="asst-wait">Yanıt hazırlanıyor…</p>}
+        {!started && <nav className="asst-menu" aria-label="Hazır sorular">
+          {chips.map(c => <button type="button" key={c.id} onClick={() => runIntent(c.id, c.label)}><span>{c.label}</span><Icon name="right" size={14} /></button>)}
+        </nav>}
       </div>
-      <div className="asst-chips">{chips.map(c => <button type="button" key={c.id} className="chip" onClick={() => runIntent(c.id, c.label)}>{c.label}</button>)}</div>
+      {started && <div className="asst-quick">{chips.slice(0, 4).map(c => <button type="button" key={c.id} onClick={() => runIntent(c.id, c.label)}>{c.label}</button>)}</div>}
       <form className="asst-input" onSubmit={e => { e.preventDefault(); void send() }}>
-        <input ref={input} id="asst-text" value={text} onChange={e => setText(e.target.value)} maxLength={300} placeholder={actor.role === 'customer' ? 'Ör. Aracım ne zaman hazır olur?' : 'Ör. 34 ABC 123 ne durumda?'} aria-label="Asistana mesaj" />
-        <button type="submit" className="btn primary sm" disabled={busy || text.trim().length < 2} aria-label="Gönder"><Icon name="enter" size={14} /></button>
+        <input ref={input} id="asst-text" value={text} onChange={e => setText(e.target.value)} maxLength={300} placeholder={actor.role === 'customer' ? 'Sorunuzu yazın, ör. aracım ne zaman hazır?' : 'Sorunuzu yazın, ör. 34 ABC 123 ne durumda?'} aria-label="Yardım masasına mesaj" />
+        <button type="submit" className="btn primary sm" disabled={busy || text.trim().length < 2}>Gönder</button>
       </form>
     </section>}
   </>;

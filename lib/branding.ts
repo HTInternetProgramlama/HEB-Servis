@@ -7,7 +7,22 @@ export type Radius = 'keskin' | 'standart' | 'yuvarlak';
 export type SidebarStyle = 'açık' | 'koyu' | 'vurgu';
 export type FontChoice = 'modern' | 'sistem' | 'klasik';
 
+export const buttonStyles = ['köşeli', 'standart', 'hap'] as const;
+export const fills = ['dolu', 'çerçeve', 'yumuşak'] as const;
+export const densities = ['sıkı', 'normal', 'ferah'] as const;
+export const cardStyles = ['gölgeli', 'çizgili', 'düz'] as const;
+export const menus = ['geniş', 'dar'] as const;
+export const fontScales = ['küçük', 'normal', 'büyük'] as const;
+export const appearanceOptions = { buttons: buttonStyles, buttonFill: fills, density: densities, cards: cardStyles, menu: menus, fontScale: fontScales };
+export type AppearanceKey = keyof typeof appearanceOptions;
+
 export interface Branding {
+  buttons: typeof buttonStyles[number];
+  buttonFill: typeof fills[number];
+  density: typeof densities[number];
+  cards: typeof cardStyles[number];
+  menu: typeof menus[number];
+  fontScale: typeof fontScales[number];
   accent: string;          // #rrggbb
   mode: ThemeMode;         // kullanıcı kendi seçmediyse uygulanan tema
   radius: Radius;
@@ -17,7 +32,7 @@ export interface Branding {
   logo?: string;           // data:image/(png|jpeg|webp);base64,… (istemcide küçültülür)
 }
 
-export const defaultBranding: Branding = { accent: '#d9480f', mode: 'system', radius: 'standart', sidebar: 'açık', font: 'modern' };
+export const defaultBranding: Branding = { accent: '#d9480f', mode: 'system', radius: 'standart', sidebar: 'açık', font: 'modern', buttons: 'standart', buttonFill: 'dolu', density: 'normal', cards: 'çizgili', menu: 'geniş', fontScale: 'normal' };
 export const LOGO_MAX_CHARS = 120_000; // ~90 KB görsel; her oturum yüklemesinde taşındığı için küçük tutulur
 export const modes: ThemeMode[] = ['system', 'light', 'dark'];
 export const radii: Radius[] = ['keskin', 'standart', 'yuvarlak'];
@@ -40,6 +55,12 @@ export function isLogo(v: unknown): v is string {
 export function normalizeBranding(b: Partial<Branding> | null | undefined): Branding {
   const x = b ?? {};
   return {
+    buttons: buttonStyles.includes(x.buttons!) ? x.buttons! : defaultBranding.buttons,
+    buttonFill: fills.includes(x.buttonFill!) ? x.buttonFill! : defaultBranding.buttonFill,
+    density: densities.includes(x.density!) ? x.density! : defaultBranding.density,
+    cards: cardStyles.includes(x.cards!) ? x.cards! : defaultBranding.cards,
+    menu: menus.includes(x.menu!) ? x.menu! : defaultBranding.menu,
+    fontScale: fontScales.includes(x.fontScale!) ? x.fontScale! : defaultBranding.fontScale,
     accent: isHex(x.accent) ? x.accent.toLowerCase() : defaultBranding.accent,
     mode: modes.includes(x.mode as ThemeMode) ? x.mode! : defaultBranding.mode,
     radius: radii.includes(x.radius as Radius) ? x.radius! : defaultBranding.radius,
@@ -148,15 +169,34 @@ export function parseThemeRequest(text: string): ThemeSuggestion {
   if (/(koyu|karanlık|gece|dark)/.test(themeText)) { patch.mode = 'dark'; understood.push('koyu tema'); }
   else if (/(açık|aydınlık|light|beyaz)\s*(tema|mod|görünüm|zemin)/.test(themeText)) { patch.mode = 'light'; understood.push('açık tema'); }
   else if (/(sistem|otomatik|cihaz)\S*\s*(tema|mod|görünüm|uy)/.test(t)) { patch.mode = 'system'; understood.push('sisteme uyan tema'); }
-  if (/(yuvarlak|yumuşak|oval|kavisli)/.test(t)) { patch.radius = 'yuvarlak'; understood.push('yuvarlak köşeler'); }
-  else if (/(keskin|köşeli|sert|düz köşe)/.test(t)) { patch.radius = 'keskin'; understood.push('keskin köşeler'); }
+  const radiusText = t.replace(/(?:hap|köşeli|standart|yuvarlak|yumuşak)\s*(?:düğme|buton)\S*/g, '');
+  if (/(yuvarlak|yumuşak|oval|kavisli)/.test(radiusText)) { patch.radius = 'yuvarlak'; understood.push('yuvarlak köşeler'); }
+  else if (/(keskin|köşeli|sert|düz köşe)/.test(radiusText)) { patch.radius = 'keskin'; understood.push('keskin köşeler'); }
   if (/(klasik|serif|resmi yazı|gazete)/.test(t)) { patch.font = 'klasik'; understood.push('klasik yazı'); }
   else if (/(sistem yazı|windows yazı|standart yazı)/.test(t)) { patch.font = 'sistem'; understood.push('sistem yazısı'); }
   else if (/(modern yazı|geist)/.test(t)) { patch.font = 'modern'; understood.push('modern yazı'); }
   if (/(kurumsal|ciddi|resmi|banka)/.test(t) && !patch.accent) { patch.accent = '#1e3a8a'; understood.push('kurumsal lacivert'); }
   if (/(kurumsal|ciddi|resmi)/.test(t) && !patch.radius) patch.radius = 'keskin';
   if (/(sportif|enerjik|dinamik|canlı)/.test(t) && !patch.accent) { patch.accent = '#c62828'; understood.push('enerjik kırmızı'); }
-  if (/(lüks|premium|şık|elit)/.test(t)) { if (!patch.accent) patch.accent = '#1f2937'; if (!patch.sidebar) patch.sidebar = 'koyu'; if (!patch.font) patch.font = 'klasik'; understood.push('premium görünüm'); }
+  if (/(^|[^\p{L}])(lüks|premium|şık|elit)(?=$|[^\p{L}])/u.test(t)) { if (!patch.accent) patch.accent = '#1f2937'; if (!patch.sidebar) patch.sidebar = 'koyu'; if (!patch.font) patch.font = 'klasik'; understood.push('premium görünüm'); }
   if (/(doğa|eko|çevreci|elektrikli)/.test(t) && !patch.accent) { patch.accent = '#1a7a45'; understood.push('çevreci yeşil'); }
+  const choose = <K extends AppearanceKey>(key: K, value: Branding[K], label: string) => { patch[key] = value; understood.push(label); };
+  if (/hap\s*(düğme|buton)|yuvarlak\s*(düğme|buton)/.test(t)) choose('buttons', 'hap', 'hap düğme');
+  else if (/köşeli\s*(düğme|buton)/.test(t)) choose('buttons', 'köşeli', 'köşeli düğme');
+  else if (/standart\s*(düğme|buton)/.test(t)) choose('buttons', 'standart', 'standart düğme');
+  if (/çerçeve(?:li)?\s*(düğme|buton)/.test(t)) choose('buttonFill', 'çerçeve', 'çerçeveli düğme');
+  else if (/yumuşak\s*(düğme|buton)/.test(t)) choose('buttonFill', 'yumuşak', 'yumuşak düğme');
+  else if (/dolu\s*(düğme|buton)/.test(t)) choose('buttonFill', 'dolu', 'dolu düğme');
+  if (/ferah/.test(t)) choose('density', 'ferah', 'ferah aralıklar');
+  else if (/sıkışık|sıkı|kompakt/.test(t)) choose('density', 'sıkı', 'sıkı aralıklar');
+  else if (/normal\s*(yoğunluk|aralık|boşluk)/.test(t)) choose('density', 'normal', 'normal aralıklar');
+  if (/gölgeli\s*kart/.test(t)) choose('cards', 'gölgeli', 'gölgeli kart');
+  else if (/çizgili\s*kart/.test(t)) choose('cards', 'çizgili', 'çizgili kart');
+  else if (/düz\s*kart/.test(t)) choose('cards', 'düz', 'düz kart');
+  if (/dar\s*menü|simgeli\s*menü/.test(t)) choose('menu', 'dar', 'dar menü');
+  else if (/geniş\s*menü/.test(t)) choose('menu', 'geniş', 'geniş menü');
+  if (/büyük\s*yazı/.test(t)) choose('fontScale', 'büyük', 'büyük yazı');
+  else if (/küçük\s*yazı/.test(t)) choose('fontScale', 'küçük', 'küçük yazı');
+  else if (/normal\s*yazı/.test(t)) choose('fontScale', 'normal', 'normal yazı');
   return { patch, understood };
 }

@@ -11,6 +11,7 @@ import { detailHref } from '@/lib/routes';
 import { money } from '@/lib/format';
 import type { Job } from '@/lib/types';
 import { AppearanceEditor, ThemeAssistant } from '@/components/appearance';
+import { ChatInput, ChatLog, useChat } from '@/components/chat';
 import { previewBranding } from '@/components/brand-theme';
 import { normalizeBranding, type Branding } from '@/lib/branding';
 import { updateSettings } from '@/lib/commands';
@@ -110,26 +111,23 @@ function useRunner<T>(onDone: () => void) {
   return { busy, out, error, go };
 }
 
-const examples = ['Bugün hangi işler gecikmede ve neden önemli?', 'Son 30 günde en çok gelir getiren hizmet hangisi?', 'Teknisyenlerin iş yükü dengeli mi?', 'Onay bekleyen teklifler için ne yapmalıyım?'];
+const examples = ['Bugün hangi işler gecikmede ve neden önemli?', 'Son 30 günde en çok gelir getiren hizmet hangisi?', 'Teknisyenlerin iş yükü dengeli mi?', 'Atölyenin genel durumu hakkında ne düşünüyorsun?'];
+type AskOut = { answer: string; highlights: string[]; actions: string[]; engine: string; ai: boolean; notice?: string };
 function Ask({ onDone }: { onDone: () => void }) {
-  const [q, setQ] = useState('');
-  const r = useRunner<{ answer: string; highlights: string[]; actions: string[]; engine: string; ai: boolean; notice?: string }>(onDone);
-  const send = (text = q) => { if (text.trim().length >= 4) { setQ(text); void r.go('ai/assist', { task: 'ask', question: text }) } };
-  return <Card title="Atölyeye sor" sub="Cevaplar yalnız sistemdeki özet veriye dayanır.">
-    <form className="ask-box" onSubmit={e => { e.preventDefault(); send() }}>
-      <Icon name="sparkle" size={17} />
-      <input value={q} onChange={e => setQ(e.target.value)} maxLength={500} placeholder="Ör. Bu hafta kaç araç gecikti?" aria-label="Soru" />
-      <Button type="submit" variant="primary" disabled={r.busy || q.trim().length < 4}>Sor</Button>
-    </form>
-    <div className="chips">{examples.map(x => <button key={x} className="chip" onClick={() => send(x)} disabled={r.busy}>{x}</button>)}</div>
-    {r.busy && <RoadLoader label="Veriler okunuyor…" />}
-    {r.error && <div className="banner bad">{r.error}</div>}
-    {r.out && <div className="ai-answer">
-      <Engine {...r.out} />
-      <p className="ai-lead">{r.out.answer}</p>
-      {r.out.highlights.length > 0 && <ul className="ai-points">{r.out.highlights.map((h, i) => <li key={i}>{h}</li>)}</ul>}
-      {r.out.actions.length > 0 && <><h3>Öneriler</h3><ol className="ai-points">{r.out.actions.map((h, i) => <li key={i}>{h}</li>)}</ol></>}
-    </div>}
+  const chat = useChat();
+  const send = (text: string) => void chat.send(text, async history => {
+    const r = await post<AskOut>('ai/assist', { task: 'ask', question: text, history }); onDone();
+    return { text: r.answer, engine: r.ai ? r.engine : 'Özet motoru', ai: r.ai, notice: r.notice, extra: <>
+      {r.highlights.length > 0 && <ul className="ai-points">{r.highlights.map((h, i) => <li key={i}>{h}</li>)}</ul>}
+      {r.actions.length > 0 && <><b className="small">Öneriler</b><ol className="ai-points">{r.actions.map((h, i) => <li key={i}>{h}</li>)}</ol></>}
+    </> };
+  });
+  return <Card title="Atölyeye sor" sub="Sohbet eder gibi sorun; önceki mesajları hatırlar. Cevaplar sistemdeki özet veriye dayanır."
+    actions={chat.msgs.length > 0 && <Button size="sm" onClick={chat.reset}>Yeni sohbet</Button>}>
+    <div className="chat-box">
+      <ChatLog msgs={chat.msgs} busy={chat.busy} empty={<div className="chat-empty"><p>Atölyeyle ilgili ne merak ediyorsunuz? Yorum da isteyebilirsiniz: “sence en büyük sorun ne?”</p><div className="chips">{examples.map(x => <button key={x} className="chip" onClick={() => send(x)} disabled={chat.busy}>{x}</button>)}</div></div>} />
+      <ChatInput id="ask-text" busy={chat.busy} onSend={send} placeholder="Mesajınızı yazın, Enter ile gönderin" />
+    </div>
   </Card>;
 }
 
@@ -227,7 +225,7 @@ function ThemeTool() {
   useEffect(() => () => previewBranding(null), []);
   const save = async () => { if (draft && !await run((s, a) => updateSettings(s, a, { ...s.settings, branding: draft }), 'Görünüm güncellendi')) setDraft(null) };
   return <>
-    <ThemeAssistant onPatch={p => setDraft(normalizeBranding({ ...(draft ?? saved), ...p }))} />
+    <ThemeAssistant current={draft ?? saved} onPatch={p => setDraft(normalizeBranding({ ...(draft ?? saved), ...p }))} />
     {draft && <div className="banner info"><Icon name="eye" size={15} />Ekrandaki görünüm bir önizlemedir.<span className="btn-row" style={{ marginLeft: 'auto' }}><Button size="sm" onClick={() => setDraft(null)}>Geri al</Button><Button size="sm" variant="primary" onClick={() => void save()}>Görünümü kaydet</Button></span></div>}
     <div className="btn-row"><Button icon="palette" onClick={() => setMore(!more)}>{more ? 'Ayrıntılı düzenlemeyi gizle' : 'Logo yükle ve elle düzenle'}</Button><Link className="btn" href="/ayarlar">Ayarlar sayfası</Link></div>
     {more && <AppearanceEditor value={draft ?? saved} onChange={setDraft} assistant={false} />}

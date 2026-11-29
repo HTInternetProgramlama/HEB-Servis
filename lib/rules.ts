@@ -3,7 +3,7 @@ import type {
   Inspection, InspectionResult, Job, JobPriority, JobStatus, NoteCategory, Payment, PaymentMethod, ReminderResult, Role,
   Settings, State, User, Vehicle, StockItem, StockMovement, TechnicianAward,
 } from './types';
-import { isHex, isLogo, LOGO_MAX_CHARS, normalizeBranding } from './branding';
+import { appearanceOptions, type AppearanceKey, isHex, isLogo, LOGO_MAX_CHARS, normalizeBranding } from './branding';
 import { addMonths, minutes, normalizePlate, nowIso, today, uid, weekday } from './format';
 
 export class RuleError extends Error {}
@@ -567,6 +567,10 @@ export function updateSettings(state: State, actor: Actor, settings: Settings): 
   ensure(s.resources.some(r => r.active), 'En az bir aktif servis alanı olmalı.');
   ensure(s.services.every(x => x.name.trim() && x.duration >= 15 && x.duration <= 480), 'Hizmet adları ve süreleri (15–480 dk) geçerli olmalı.');
   if (s.branding) {
+    for (const key of Object.keys(appearanceOptions) as AppearanceKey[]) {
+      const value = s.branding[key];
+      ensure(value === undefined || (appearanceOptions[key] as readonly string[]).includes(value), `Görünüm seçeneği geçersiz: ${key}`);
+    }
     ensure(isHex(s.branding.accent), 'Vurgu rengi #RRGGBB biçiminde olmalı.');
     ensure(!s.branding.logo || isLogo(s.branding.logo), `Logo PNG, JPEG veya WebP olmalı ve ${Math.round(LOGO_MAX_CHARS / 1366)} KB'ı aşmamalı.`);
     ensure((s.branding.brandName ?? '').length <= 40, 'Marka adı en fazla 40 karakter olabilir.');

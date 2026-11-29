@@ -79,7 +79,7 @@ export function StaffShell({ children }: { children: React.ReactNode }) {
       <div className="side-branch"><Icon name="building" size={15} /><div><strong>{state.settings.company.branch}</strong><small>{state.settings.company.address.split(',').at(-1)?.trim()}</small></div></div>
       <nav className="side-nav">
         {visible.map(([g, items]) => <div key={g} className="side-group"><span className="side-label">{g}</span>
-          {items.map(i => <Link key={i.href} href={i.href} className={'side-link ' + (active(i.href) ? 'active' : '')} aria-current={active(i.href) ? 'page' : undefined}>
+          {items.map(i => <Link key={i.href} href={i.href} title={i.label} aria-label={i.label} className={'side-link ' + (active(i.href) ? 'active' : '')} aria-current={active(i.href) ? 'page' : undefined}>
             <Icon name={i.icon} size={16} /><span>{i.label}</span>{!!i.badge && <em className={'side-badge ' + (i.hot ? 'hot' : '')}>{i.badge}</em>}
           </Link>)}
         </div>)}

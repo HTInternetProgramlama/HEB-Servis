@@ -1,7 +1,9 @@
 import test from 'node:test';
+import { runInNewContext } from 'node:vm';
+import { brandBootScript, BRAND_CACHE } from '../lib/branding-boot';
 import assert from 'node:assert/strict';
 import { addWorkingMinutes, byUrgency, deliveryCounts, deliveryInfo, suggestPromise } from '../lib/delivery';
-import { brandingCss, brandingVars, contrast, isLogo, normalizeBranding, parseThemeRequest } from '../lib/branding';
+import { appearanceOptions, defaultBranding, type AppearanceKey, brandingCss, brandingVars, contrast, isLogo, normalizeBranding, parseThemeRequest } from '../lib/branding';
 import { seed } from '../lib/seed';
 import * as rules from '../lib/rules';
 import { validCommand } from '../lib/server/validation';
@@ -85,8 +87,8 @@ test('görünüm: yerel tarif ayrıştırıcı', () => {
 test('görünüm: ayar kaydı logo boyutunu ve rengi doğrular', () => {
   const admin = state.users.find(u => u.role === 'admin')!;
   const a: Actor = { userId: admin.id, name: admin.name, role: 'admin' };
-  const next = rules.updateSettings(state, a, { ...state.settings, branding: { accent: '#1E3A8A', mode: 'dark', radius: 'keskin', sidebar: 'vurgu', font: 'klasik', brandName: '  Usta Oto  ' } });
-  assert.deepEqual(next.settings.branding, { accent: '#1e3a8a', mode: 'dark', radius: 'keskin', sidebar: 'vurgu', font: 'klasik', brandName: 'Usta Oto' });
+  const next = rules.updateSettings(state, a, { ...state.settings, branding: { ...defaultBranding, accent: '#1E3A8A', mode: 'dark', radius: 'keskin', sidebar: 'vurgu', font: 'klasik', brandName: '  Usta Oto  ' } });
+  assert.deepEqual(next.settings.branding, { ...defaultBranding, accent: '#1e3a8a', mode: 'dark', radius: 'keskin', sidebar: 'vurgu', font: 'klasik', brandName: 'Usta Oto' });
   assert.throws(() => rules.updateSettings(state, a, { ...state.settings, branding: { ...next.settings.branding!, accent: 'mavi' } }), /Vurgu rengi/);
   assert.throws(() => rules.updateSettings(state, a, { ...state.settings, branding: { ...next.settings.branding!, logo: 'data:image/png;base64,' + 'A'.repeat(130000) } }), /Logo/);
   assert.ok(!validCommand({ name: 'updateSettings', args: [{ ...state.settings, branding: { ...next.settings.branding!, logo: 'javascript:alert(1)' } }] }));
@@ -109,4 +111,57 @@ test('logo: sahte raster MIME etiketi SVG/HTML içeriğini geçirmez', () => {
   }
   assert.equal(isLogo('data:image/png;base64,===='), false);
   assert.equal(isLogo('javascript:alert(1)'), false);
+});
+
+
+test('görünüm seçenekleri: eski kayıtlar varsayılana döner, varsayılan CSS boştur', () => {
+  assert.deepEqual(normalizeBranding(undefined), defaultBranding);
+  assert.equal(brandingCss(defaultBranding), '');
+  assert.equal(brandingCss(normalizeBranding({ font: 'modern' })), '');
+  for (const key of Object.keys(appearanceOptions) as AppearanceKey[]) {
+    for (const value of appearanceOptions[key]) assert.equal(normalizeBranding({ [key]: value })[key], value);
+    assert.equal(normalizeBranding({ [key]: 'geçersiz' })[key], defaultBranding[key]);
+  }
+});
+
+test('görünüm seçenekleri: API ve kural doğrulaması, eski kayıt uyumluluğu', () => {
+  const u = state.users.find(u => u.role === 'admin')!;
+  const actor: Actor = { userId: u.id, name: u.name, role: 'admin' };
+  const oldBranding = { accent: '#d9480f', mode: 'system', radius: 'standart', sidebar: 'açık', font: 'modern' };
+  assert.ok(validCommand({ name: 'updateSettings', args: [{ ...state.settings, branding: oldBranding }] }));
+  for (const key of Object.keys(appearanceOptions) as AppearanceKey[]) {
+    for (const value of appearanceOptions[key]) {
+      const settings = { ...state.settings, branding: { ...defaultBranding, [key]: value } };
+      assert.ok(validCommand({ name: 'updateSettings', args: [settings] }));
+      assert.equal(rules.updateSettings(state, actor, settings).settings.branding![key], value);
+    }
+    const invalid = { ...state.settings, branding: { ...defaultBranding, [key]: 'javascript:alert(1)' } };
+    assert.equal(validCommand({ name: 'updateSettings', args: [invalid] }), false);
+    assert.throws(() => rules.updateSettings(state, actor, invalid), /Görünüm seçeneği/);
+  }
+});
+
+test('görünüm seçenekleri: Türkçe tarifler ayrı alanları seçer', () => {
+  const parsed = parseThemeRequest('hap düğme, çerçeveli buton, ferah, dar menü, büyük yazı, gölgeli kart');
+  assert.deepEqual(parsed.patch, { buttons: 'hap', buttonFill: 'çerçeve', density: 'ferah', menu: 'dar', fontScale: 'büyük', cards: 'gölgeli' });
+  assert.equal(parsed.understood.length, 6);
+  for (const [text, expected] of [
+    ['köşeli buton', { buttons: 'köşeli' }], ['yumuşak düğme', { buttonFill: 'yumuşak' }],
+    ['sıkışık', { density: 'sıkı' }], ['küçük yazı', { fontScale: 'küçük' }],
+    ['düz kart', { cards: 'düz' }], ['geniş menü', { menu: 'geniş' }],
+  ] as const) assert.deepEqual(parseThemeRequest(text).patch, expected);
+});
+
+test('görünüm seçenekleri: ilk boyama önbelleği seçenekleri uygular ve sıfırlar', () => {
+  const dataset: Record<string, string> = {};
+  let cached = { ...defaultBranding, buttons: 'hap', buttonFill: 'çerçeve', density: 'ferah', cards: 'gölgeli', menu: 'dar', fontScale: 'büyük' };
+  const context = { document: { documentElement: { dataset } }, localStorage: { getItem: (key: string) => key === BRAND_CACHE ? JSON.stringify(cached) : null }, matchMedia: () => ({ matches: false }) };
+  runInNewContext(brandBootScript, context);
+  for (const key of Object.keys(appearanceOptions) as AppearanceKey[]) assert.equal(dataset[key], cached[key]);
+  cached = { ...defaultBranding };
+  runInNewContext(brandBootScript, context);
+  for (const key of Object.keys(appearanceOptions)) assert.equal(dataset[key], undefined);
+  cached = { ...defaultBranding, buttons: 'invalid' };
+  runInNewContext(brandBootScript, context);
+  assert.equal(dataset.buttons, undefined);
 });
