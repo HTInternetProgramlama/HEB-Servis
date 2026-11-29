@@ -25,7 +25,17 @@ export const sidebars: SidebarStyle[] = ['açık', 'koyu', 'vurgu'];
 export const fonts: FontChoice[] = ['modern', 'sistem', 'klasik'];
 
 export const isHex = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
-export const isLogo = (v: unknown): v is string => typeof v === 'string' && v.length <= LOGO_MAX_CHARS && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(v);
+export function isLogo(v: unknown): v is string {
+  if (typeof v !== 'string' || v.length > LOGO_MAX_CHARS) return false;
+  const match = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(v);
+  if (!match || match[2].length % 4 !== 0) return false;
+  try {
+    const bytes = atob(match[2]);
+    if (match[1] === 'png') return bytes.startsWith('\x89PNG\r\n\x1a\n');
+    if (match[1] === 'jpeg') return bytes.startsWith('\xff\xd8\xff');
+    return bytes.startsWith('RIFF') && bytes.slice(8, 12) === 'WEBP';
+  } catch { return false; }
+}
 
 export function normalizeBranding(b: Partial<Branding> | null | undefined): Branding {
   const x = b ?? {};

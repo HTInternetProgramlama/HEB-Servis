@@ -19,7 +19,7 @@ export function JobTable({ jobs }: { jobs: Job[] }) {
     <tbody>{jobs.map(j => {
       const tone = deliveryInfo(j, now).tone, urgent = isUrgent(j) && tone !== 'closed';
       return <tr key={j.id} className={['row-link', `row-${tone}`, urgent ? 'row-urgent' : ''].join(' ')}>
-        <td><Link href={detailHref('/is-emirleri/detay', j.id)} className="mono strong">{j.no}</Link> <PriorityBadge job={j} /><small className="cell-sub">{serviceName(state, j.serviceId)}</small></td>
+        <td><Link href={detailHref('/is-emirleri/detay', j.id)} className="mono strong">{j.no}</Link> <PriorityBadge job={j} /><small className="cell-sub">{serviceName(state, j.serviceId)}</small>{tone !== 'closed' && <span className="only-sm"><DueBadge job={j} now={now} /></span>}</td>
         <td><VehicleCell vehicle={state.vehicles.find(v => v.id === j.vehicleId)} /></td>
         <td className="hide-sm">{state.customers.find(c => c.id === j.customerId)?.name}</td>
         <td className="hide-sm">{staffName(state, j.technicianId)}</td>

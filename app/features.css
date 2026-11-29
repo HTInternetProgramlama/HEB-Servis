@@ -95,3 +95,5 @@ tr.row-late > td { background: color-mix(in srgb, var(--bad-bg) 60%, transparent
 .prio-pick input { accent-color: var(--accent) }
 @media (max-width: 860px) { .delivery-strip { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
 .link-btn { border: 0; background: none; padding: 0; color: var(--link); font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 2px }
+.only-sm { display: none }
+@media (max-width: 720px) { .only-sm { display: block; margin-top: 4px } }

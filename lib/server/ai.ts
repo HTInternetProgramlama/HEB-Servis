@@ -15,8 +15,14 @@ import type { Actor } from '../types';
 const CLAUDE_MODEL = 'claude-opus-5-5';
 /* Bütçe koruması (DeepSeek bakiyesi küçük): kişi başı günlük çağrı, tüm firma için aylık token tavanı.
    Ortam değişkeniyle değiştirilebilir. Tavan dolarsa kural/şablon motoru çalışır, site bozulmaz. */
-const DAILY_LIMIT = Number(process.env.AI_DAILY_LIMIT) || 20;
-const MONTHLY_TOKENS = Number(process.env.AI_MONTHLY_TOKEN_LIMIT) || 1_500_000;
+/** 0 ücretli çağrıları kapatır; boş, negatif, kesirli veya geçersiz değer varsayılana döner. */
+export function budgetLimit(value: string | undefined, fallback: number) {
+  if (value === undefined || value.trim() === '') return fallback;
+  const n = Number(value);
+  return Number.isSafeInteger(n) && n >= 0 ? n : fallback;
+}
+const DAILY_LIMIT = budgetLimit(process.env.AI_DAILY_LIMIT, 20);
+const MONTHLY_TOKENS = budgetLimit(process.env.AI_MONTHLY_TOKEN_LIMIT, 1_500_000);
 const THEME_DAILY = 8;
 const AI_ENGINES = "engine in ('claude','deepseek')";
 
@@ -189,6 +195,7 @@ async function callModel<T>(actor: Actor, feature: string, system: string, promp
   if (!p) return { ok: false, notice: 'Yapay zekâ anahtarı tanımlı değil; şablon/kural motoru kullanıldı.' };
   if (await usedToday(actor) >= DAILY_LIMIT) return { ok: false, notice: `Günlük yapay zekâ kotası (${DAILY_LIMIT}) doldu; şablon/kural motoru kullanıldı.` };
   if (await monthTokens() >= MONTHLY_TOKENS) return { ok: false, notice: 'Bu ayın yapay zekâ bütçesi doldu; şablon/kural motoru kullanıldı.' };
+  // Bilinçli olarak kilitsiz: model cevabı (≤50 sn) beklenirken tek bağlantılı havuz tutulmaz. Eşzamanlı isteklerde tavan en fazla birkaç çağrı aşılabilir.
   const started = Date.now();
   try {
     const r = await p.run(system, prompt, schema, maxTokens, effort);

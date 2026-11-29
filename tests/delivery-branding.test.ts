@@ -91,3 +91,22 @@ test('görünüm: ayar kaydı logo boyutunu ve rengi doğrular', () => {
   assert.throws(() => rules.updateSettings(state, a, { ...state.settings, branding: { ...next.settings.branding!, logo: 'data:image/png;base64,' + 'A'.repeat(130000) } }), /Logo/);
   assert.ok(!validCommand({ name: 'updateSettings', args: [{ ...state.settings, branding: { ...next.settings.branding!, logo: 'javascript:alert(1)' } }] }));
 });
+
+
+test('teslim hesabı: uzun süre eksilmez, saniyeler geçmişe yuvarlanmaz, kapalı takvim reddedilir', () => {
+  const hours = { workStart: '08:30', workEnd: '18:30', breakStart: '12:30', breakEnd: '13:30', workDays: [1, 2, 3, 4, 5] };
+  const from = new Date('2026-12-01T08:30:00+03:00');
+  assert.equal(addWorkingMinutes(hours, from, 30 * 540).toISOString(), new Date('2027-01-11T18:30:00+03:00').toISOString());
+  const seconds = new Date('2026-12-01T09:00:59+03:00');
+  assert.ok(addWorkingMinutes(hours, seconds, 15).getTime() >= seconds.getTime() + 15 * 60000);
+  assert.throws(() => addWorkingMinutes({ ...hours, workDays: [] }, from, 60), /Geçersiz/);
+});
+
+
+test('logo: sahte raster MIME etiketi SVG/HTML içeriğini geçirmez', () => {
+  for (const mime of ['png', 'jpeg', 'webp']) {
+    assert.equal(isLogo(`data:image/${mime};base64,${Buffer.from('<svg onload="alert(1)"></svg>').toString('base64')}`), false);
+  }
+  assert.equal(isLogo('data:image/png;base64,===='), false);
+  assert.equal(isLogo('javascript:alert(1)'), false);
+});

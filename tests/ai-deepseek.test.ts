@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { z } from 'zod';
-import { deepseek } from '../lib/server/ai';
+import { budgetLimit, deepseek } from '../lib/server/ai';
+
 
 const schema = z.object({ answer: z.string() });
 function withFetch(replies: (() => Response)[], run: (calls: RequestInit[]) => Promise<void>) {
@@ -74,3 +75,12 @@ test('DeepSeek: token sınırına takılan cevap yeniden denenmez (bütçe korun
     assert.equal(r.data, null); assert.equal(calls.length, 1);
   });
 });
+
+
+test('AI bütçesi: sıfır kapatır, geçersiz ve sonsuz limitler varsayılana döner', () => {
+  assert.equal(budgetLimit('0', 20), 0);
+  for (const value of [undefined, '', ' ', '-1', 'Infinity', 'NaN', '1.5']) assert.equal(budgetLimit(value, 20), 20);
+  assert.equal(budgetLimit('12', 20), 12);
+});
+
+

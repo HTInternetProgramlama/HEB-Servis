@@ -77,8 +77,10 @@ const fromTr = (day: string, min: number) => new Date(`${day}T00:00:00+03:00`).g
 /** Mesai saatleri, öğle arası ve çalışma günleri içinde `work` dakikalık atölye süresi ekler. */
 export function addWorkingMinutes(settings: Pick<Settings, 'workStart' | 'workEnd' | 'breakStart' | 'breakEnd' | 'workDays'>, from: Date, work: number): Date {
   const ws = minutes(settings.workStart), we = minutes(settings.workEnd), bs = minutes(settings.breakStart), be = minutes(settings.breakEnd);
-  let { day, min } = trParts(from); let left = Math.max(0, work);
-  for (let guard = 0; guard < 60; guard++) {
+  if (!Number.isFinite(work) || work < 0 || !settings.workDays.length || !(ws < we && ws <= bs && bs < be && be <= we) || we - ws <= be - bs) throw new Error('Geçersiz çalışma süresi veya mesai düzeni.');
+  let { day, min } = trParts(from); let left = work;
+  if (from.getUTCSeconds() || from.getUTCMilliseconds()) min += 1;
+  for (let guard = 0; guard < 3660; guard++) {
     if (!settings.workDays.includes(weekday(day)) || min >= we) { day = addDays(day, 1); min = ws; continue; }
     if (min < ws) min = ws;
     if (min >= bs && min < be) min = be;
@@ -87,7 +89,7 @@ export function addWorkingMinutes(settings: Pick<Settings, 'workStart' | 'workEn
     min += take; left -= take;
     if (left <= 0) return new Date(fromTr(day, min));
   }
-  return new Date(fromTr(day, min));
+  throw new Error('Teslim süresi hesaplama sınırını aşıyor.');
 }
 
 export interface PromiseInput { serviceId: string; technicianId?: string; priority?: JobPriority; extraMinutes?: number }
@@ -110,5 +112,5 @@ export function suggestPromise(state: State, input: PromiseInput, clock = new Da
   const parts = [`${service?.name ?? 'Hizmet'} ${base} dk`];
   if (queueMinutes) parts.push(`sıradaki ${ahead.length} iş için ${queueMinutes} dk`);
   parts.push(`${urgent ? 'acil kabul' : 'kabul ve son kontrol'} payı ${buffer} dk`);
-  return { at: rounded.toISOString(), workMinutes: work, queue: ahead.length, reason: parts.join(' + ') + ' (mesai saatleri içinde)' };
+  return { at: addWorkingMinutes(state.settings, rounded, 0).toISOString(), workMinutes: work, queue: ahead.length, reason: parts.join(' + ') + ' (mesai saatleri içinde)' };
 }
