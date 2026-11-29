@@ -10,9 +10,12 @@ export async function migrate() {
     await client.query('alter table heb_schema_migrations enable row level security; revoke all on heb_schema_migrations from anon, authenticated');
     for (const name of readdirSync('supabase/migrations').filter(n => n.endsWith('.sql')).sort()) {
       const sql = readFileSync(`supabase/migrations/${name}`, 'utf8');
-      const checksum = createHash('sha256').update(sql).digest('hex');
+      // Windows'ta Git satır sonlarını değiştirebilir; dosyanın LF ve CRLF biçimleri aynı migration sayılır.
+      const lf = sql.replace(/\r\n/g, '\n');
+      const sums = [lf, lf.replace(/\n/g, '\r\n')].map(x => createHash('sha256').update(x).digest('hex'));
+      const checksum = sums[0];
       const prior = (await client.query('select checksum from heb_schema_migrations where name=$1', [name])).rows[0];
-      if (prior) { if (prior.checksum !== checksum) throw new Error('Uygulanmış migration değişmiş. Yeni migration dosyası kullanın.'); continue; }
+      if (prior) { if (!sums.includes(prior.checksum)) throw new Error(`Uygulanmış migration değişmiş: ${name}. Yeni migration dosyası kullanın.`); continue; }
       const cliTable = (await client.query("select to_regclass('supabase_migrations.schema_migrations') as name")).rows[0].name;
       const alreadyApplied = cliTable && (await client.query('select version from supabase_migrations.schema_migrations where version=$1', [name.split('_')[0]])).rowCount;
       if (!alreadyApplied) await client.query(sql);
@@ -21,4 +24,4 @@ export async function migrate() {
     }
   });
 }
-if (process.argv[1]?.endsWith('migrate.ts')) migrate().catch(() => { console.error('Migration uygulanamadı. Bağlantıyı ve hedef şemanın durumunu kontrol edin.'); process.exitCode = 1; }).finally(() => db().end());
+if (process.argv[1]?.endsWith('migrate.ts')) migrate().catch(e => { console.error('Migration uygulanamadı. Bağlantıyı ve hedef şemanın durumunu kontrol edin.', e instanceof Error && e.message.startsWith('Uygulanmış') ? e.message : (e?.code ? `(PostgreSQL kodu ${e.code})` : '')); process.exitCode = 1; }).finally(() => db().end());

@@ -1,0 +1,2 @@
+# Migration sağlama toplamı satır sonuna duyarlı: SQL dosyaları her platformda LF kalır.
+*.sql text eol=lf
