@@ -63,7 +63,7 @@ export function visibleState(s: State, a: Actor): State {
 }
 /** Giriş öncesi sayfalar için yalnız firma adı ve görünüm (kişisel veri içermez). */
 export async function publicBranding() {
-  const row = (await db().query("select company->>'name' as name, branding from settings where id=1")).rows[0];
+  const row = (await db().query("select s.company->>'name' as name, to_jsonb(s)->'branding' as branding from settings s where s.id=1")).rows[0];
   return { name: row?.name ?? 'HEB Servis', branding: normalizeBranding(row?.branding) };
 }
 export async function snapshot(a: Actor) {
