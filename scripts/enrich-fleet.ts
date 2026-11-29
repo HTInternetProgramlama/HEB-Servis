@@ -141,7 +141,7 @@ export function fleetAdditions(before: State, after: State) {
   return Object.fromEntries(keys.map(k => [k, (after[k]?.length ?? 0) - (before[k]?.length ?? 0)]));
 }
 /** vehicleMedia eşleşme anahtarları küçük harflidir; kayda görünen ad yazılır ("transit custom" → "Transit Custom"). */
-export function displayModel(key: string) { return key.split(' ').map(w => /^[a-z]/.test(w) ? w[0].toLocaleUpperCase('tr') + w.slice(1) : w).join(' ') }
+export function displayModel(key: string) { return key.split(' ').map(w => /^[a-z]+$/.test(w) ? w[0].toUpperCase() + w.slice(1) : w).join(' ') }
 async function main() {
   const apply = process.argv.includes('--apply');
   const clock = new Date();
