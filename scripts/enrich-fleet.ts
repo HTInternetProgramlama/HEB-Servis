@@ -45,7 +45,7 @@ export function enrichFleet(before: State, clock = new Date()): State {
     const media = vehicleMedia[i % vehicleMedia.length];
     let plateNumber = 100 + i;
     while (s.vehicles.some(v => v.plate.replace(/\s/g, '') === `58FLE${plateNumber}`)) plateNumber++;
-    s = rules.addVehicle(s, actor, { customerId: id(`customer:${i % 30}`), plate: `58 FLE ${plateNumber}`, brand: media.brand[0].toUpperCase() + media.brand.slice(1), model: media.models[0], year: Math.min(media.to, media.from + i % 5), km: 18000 + i * 3700, vin: '', fuel: media.brand === 'toyota' ? 'Hibrit' : media.brand === 'ford' ? 'Dizel' : (['Benzin', 'Dizel', 'LPG'] as const)[i % 3], transmission: i % 2 ? 'Otomatik' : 'Manuel', color: ['Beyaz', 'Gri', 'Siyah', 'Mavi', 'Kırmızı'][i % 5] }, created);
+    s = rules.addVehicle(s, actor, { customerId: id(`customer:${i % 30}`), plate: `58 FLE ${plateNumber}`, brand: media.brand[0].toUpperCase() + media.brand.slice(1), model: displayModel(media.models[0]), year: Math.min(media.to, media.from + i % 5), km: 18000 + i * 3700, vin: '', fuel: media.brand === 'toyota' ? 'Hibrit' : media.brand === 'ford' ? 'Dizel' : (['Benzin', 'Dizel', 'LPG'] as const)[i % 3], transmission: i % 2 ? 'Otomatik' : 'Manuel', color: ['Beyaz', 'Gri', 'Siyah', 'Mavi', 'Kırmızı'][i % 5] }, created);
     Object.assign(s.vehicles.at(-1)!, { id: vehicleId, nextServiceDate: addDays(day, i % 35 - 10), nextServiceKm: s.vehicles.at(-1)!.km + 1000 });
   }
   for (let i = 0; i < 74; i++) {
@@ -140,6 +140,8 @@ export function fleetAdditions(before: State, after: State) {
   const keys = ['customers', 'vehicles', 'jobs', 'appointments', 'evaluations', 'notes', 'reminders', 'stockItems', 'stockMovements', 'technicianAwards'] as const;
   return Object.fromEntries(keys.map(k => [k, (after[k]?.length ?? 0) - (before[k]?.length ?? 0)]));
 }
+/** vehicleMedia eşleşme anahtarları küçük harflidir; kayda görünen ad yazılır ("transit custom" → "Transit Custom"). */
+export function displayModel(key: string) { return key.split(' ').map(w => /^[a-z]/.test(w) ? w[0].toLocaleUpperCase('tr') + w.slice(1) : w).join(' ') }
 async function main() {
   const apply = process.argv.includes('--apply');
   const clock = new Date();
