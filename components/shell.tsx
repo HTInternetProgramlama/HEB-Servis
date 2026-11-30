@@ -28,6 +28,8 @@ export function StaffShell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   const [menu, setMenu] = useState(false);
   const branding = useBranding();
+  const [lastSection, setLastSection] = useState<string | undefined>(() => { try { return sessionStorage.getItem('heb-section') ?? undefined } catch { return undefined } });
+  const rememberSection = (label: string) => { setLastSection(label); try { sessionStorage.setItem('heb-section', label) } catch { /* gizli mod */ } };
 
   useEffect(() => {
     if (!ready) return;
@@ -59,6 +61,7 @@ export function StaffShell({ children }: { children: React.ReactNode }) {
       { href: '/atolye', label: 'Atölye panosu', icon: 'board', tech: true },
       { href: '/is-emirleri', label: 'İş emirleri', icon: 'wrench', tech: true },
       { href: '/teklifler', label: 'Teklif onayları', icon: 'receipt', perm: 'estimate.write', badge: counts.approvals, hot: true },
+      { href: '/araclar', label: 'Araç dosyaları', icon: 'car', tech: true },
     ] },
     { label: 'Müşteri ve araçlar', icon: 'users', pages: [
       { href: '/musteriler', label: 'Müşteriler', icon: 'users', perm: 'customer.write' },
@@ -81,12 +84,15 @@ export function StaffShell({ children }: { children: React.ReactNode }) {
   ];
   const permitted = (i: NavItem) => i.perm ? can(actor, i.perm) : !!i.tech;
   // Komut paletinde yetkili tüm sayfalar aranır (gizlenenler dahil).
-  const allowed = sections.map(x => [x.label, x.pages.filter(permitted)] as [string, NavItem[]]).filter(([, items]) => items.length);
+  const seen = new Set<string>();
+  const allowed = sections.map(x => [x.label, x.pages.filter(permitted).filter(p => !seen.has(p.href) && !!seen.add(p.href))] as [string, NavItem[]]).filter(([, items]) => items.length);
   // Firma görünümünde gizlenen sayfalar yalnız menüden çıkar; yetki aynı kalır. Açık sayfa ve bekleyen işi olan sayfa gösterilir.
   const hidden = new Set<string>(branding.hiddenNav ?? []);
   const shown = (i: NavItem) => !hidden.has(i.href) || active(i.href) || !!i.badge;
   const visible = sections.map(x => ({ ...x, pages: x.pages.filter(permitted).filter(shown) })).filter(x => x.pages.length);
-  const current = visible.find(x => x.pages.some(p => active(p.href)));
+  // Bir sayfa birden çok bölümde olabilir (Araçlar: Atölye ve Müşteri ve araçlar). Kullanıcı hangi bölümden geldiyse o açık kalır.
+  const matches = visible.filter(x => x.pages.some(p => active(p.href)));
+  const current = matches.find(x => x.label === lastSection) ?? matches[0];
 
   return <div className={'shell ' + (menu ? 'menu-open' : '')}>
     <aside className="sidebar">
@@ -94,7 +100,7 @@ export function StaffShell({ children }: { children: React.ReactNode }) {
       <div className="side-branch"><Icon name="building" size={15} /><div><strong>{state.settings.company.branch}</strong><small>{state.settings.company.address.split(',').at(-1)?.trim()}</small></div></div>
       <nav className="side-nav">
         {visible.map(x => { const on = x === current, badge = x.pages.reduce((n, p) => n + (p.badge ?? 0), 0), hot = x.pages.some(p => p.hot && p.badge);
-          return <Link key={x.label} href={x.pages[0].href} title={x.label} aria-label={x.label} className={'side-link ' + (on ? 'active' : '')} aria-current={on ? 'page' : undefined}>
+          return <Link key={x.label} href={x.pages[0].href} onClick={() => rememberSection(x.label)} title={x.label} aria-label={x.label} className={'side-link ' + (on ? 'active' : '')} aria-current={on ? 'page' : undefined}>
             <Icon name={x.icon} size={17} /><span>{x.label}</span>{!!badge && <em className={'side-badge ' + (hot ? 'hot' : '')}>{badge}</em>}
           </Link> })}
       </nav>
