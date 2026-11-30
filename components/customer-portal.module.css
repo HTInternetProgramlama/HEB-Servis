@@ -385,6 +385,6 @@
 
 /* Araç rengi noktası (CarImage ile gelir) */
 .vehicleArt :global(.car-swatch) { top: 16px; right: 16px; padding: 4px 10px 4px 6px; border-radius: 999px; background: #ffffffd9 }
-.heroVehicle :global(.car-swatch) { top: auto; bottom: 64px; right: 30px; padding: 4px 10px 4px 6px; border-radius: 999px; background: #ffffffd9 }
+.heroVehicle :global(.car-swatch) { top: 76px; bottom: auto; right: 30px; padding: 4px 10px 4px 6px; border-radius: 999px; background: #ffffffd9 }
 .vehicleArt :global(.car-swatch b), .heroVehicle :global(.car-swatch b) { display: inline; font-size: 12.5px; font-weight: 600; color: #3a4654 }
 .vehicleArt :global(.car-swatch i), .heroVehicle :global(.car-swatch i) { box-shadow: none }
