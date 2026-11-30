@@ -1,4 +1,5 @@
 /** Varsayılan salt okunur kuru çalışma. --apply kalıcı yazar; bulut için ayrıca --allow-cloud gerekir. */
+import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 import { loadConfig } from './env';
@@ -34,7 +35,8 @@ export function enrichServices(before: State): State {
       assert.ok(mapped, 'Hizmet kalemi bulunamadı.');
       return mapped;
     });
-    services.push({ ...service, catalogIds });
+    // Veritabanı kimlikleri UUID; kategori/açıklama serviceDetails ile ada göre de eşleşir.
+    services.push({ ...service, id: randomUUID(), catalogIds });
   }
   return rules.updateSettings(state, actor, { ...state.settings, services });
 }
