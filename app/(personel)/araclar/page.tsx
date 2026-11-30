@@ -24,7 +24,7 @@ export default function VehiclesPage() {
     <PageHeader title="Araçlar" sub={`${state.vehicles.length} kayıtlı araç`} actions={can(actor, 'vehicle.write') && <Button variant="primary" icon="plus" onClick={() => setForm(true)}>Yeni araç</Button>} />
     <div className="toolbar"><Search value={q} onChange={setQ} placeholder="Plaka, marka, model, şasi no veya sahip" /></div>
     <Card flush>{rows.length ? <div className="table-wrap"><table className="table">
-      <thead><tr><th>Araç</th><th className="hide-sm">Marka</th><th className="hide-sm">Sahibi</th><th>Araç bilgileri</th><th className="hide-sm">Sonraki bakım</th><th>Durum</th></tr></thead>
+      <thead><tr><th>Araç</th><th className="hide-sm">Marka</th><th className="hide-sm">Sahibi</th><th className="hide-sm">Araç bilgileri</th><th className="hide-sm">Sonraki bakım</th><th>Durum</th></tr></thead>
       <tbody>{rows.map(v => {
         const owner = state.customers.find(c => c.id === v.customerId);
         const open = state.jobs.find(j => j.vehicleId === v.id && !['Teslim edildi', 'İptal'].includes(j.status));
@@ -33,7 +33,7 @@ export default function VehiclesPage() {
           <td><VehicleCell vehicle={v} /></td>
           <td className="hide-sm"><BrandMark brand={v.brand} /></td>
           <td className="hide-sm">{staffCustomers && owner ? <Link href={detailHref('/musteriler/detay', owner.id)} onClick={e => e.stopPropagation()}>{owner.name}</Link> : owner?.name}</td>
-          <td><VehicleInfo vehicle={v}/></td>
+          <td className="hide-sm"><VehicleInfo vehicle={v}/></td>
           <td className={'hide-sm ' + (due ? 'text-bad' : '')}>{v.nextServiceDate ? fmtDate(v.nextServiceDate) : '—'}{v.nextServiceKm && <small className="cell-sub">{v.nextServiceKm.toLocaleString('tr-TR')} km</small>}</td>
           <td>{open ? <Status value={open.status} /> : <span className="muted small">—</span>}</td>
         </tr>;
