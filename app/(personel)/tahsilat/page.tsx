@@ -38,7 +38,7 @@ export default function PaymentsPage() {
           const age = j.deliveredAt ? daysBetween(isoDay(j.deliveredAt), today()) : null;
           return <tr key={j.id}>
             <td><Link className="mono strong" href={detailHref('/is-emirleri/detay', j.id)}>{j.no}</Link></td>
-            <td><VehicleCell vehicle={state.vehicles.find(v => v.id === j.vehicleId)} /></td>
+            <td><VehicleCell art={false} vehicle={state.vehicles.find(v => v.id === j.vehicleId)} /></td>
             <td className="hide-sm">{c?.name}<small className="cell-sub">{c?.phone}</small></td>
             <td className="hide-sm">{j.status}{age !== null && <small className="cell-sub text-bad">Teslimden {age} gün sonra açık</small>}</td>
             <td className="num hide-sm">{money(amountDue(j))}</td><td className="num hide-sm">{money(amountPaid(j))}</td><td className="num strong text-bad">{money(balance(j))}</td>

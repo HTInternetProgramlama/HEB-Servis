@@ -51,7 +51,6 @@ export default function Workshop() {
                   {v && <div className="board-vehicle"><Plate value={v.plate} size="sm" /><span>{v.brand} {v.model}</span></div>}
                   <p className="board-complaint">{j.intake.complaint}</p>
                   <div className="row-between"><DueBadge job={j} now={now} />{late && j.status === 'Parça bekliyor' ? <small className="muted">parça gecikmesi</small> : null}</div>
-                  <Eta from={j.createdAt} to={j.promisedAt} />
                   <div className="board-meta"><span><Icon name="wrench" size={12} />{serviceName(state, j.serviceId)}</span><span><Icon name="user" size={12} />{staffName(state, j.technicianId).split(' ')[0]}</span><span><Icon name="clock" size={12} />{isoDay(j.promisedAt) === today() ? fmtTime(j.promisedAt) : new Date(j.promisedAt).toLocaleDateString('tr-TR', { day: '2-digit', month: '2-digit' })}</span></div>
                 </Link>
                 {moves.length > 0 && <div className="board-actions">{moves.map(m => <button key={m} className="btn sm" onClick={() => run((s, a) => moveJob(s, a, j.id, m), `${j.no} → ${m}`, j.no)}>{m} <Icon name="arrow" size={12} /></button>)}</div>}
@@ -63,12 +62,4 @@ export default function Workshop() {
       })}
     </div>
   </>;
-}
-
-/** Kabulden söz verilen teslime geçen sürenin oranı. */
-function Eta({ from, to }: { from: string; to: string }) {
-  const a = new Date(from).getTime(), b = new Date(to).getTime();
-  const p = Math.max(0, Math.min(1, (Date.now() - a) / Math.max(1, b - a)));
-  const tone = p >= 1 ? 'bad' : p > .75 ? 'warn' : 'ok';
-  return <div className={'eta ' + tone} title={`Söz verilen süreden %${Math.round(p * 100)} geçti`}><i style={{ width: `${p * 100}%` }} /></div>;
 }

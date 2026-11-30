@@ -51,7 +51,7 @@ export function StaffShell({ children }: { children: React.ReactNode }) {
       { href: '/atolye', label: 'Atölye panosu', icon: 'board', tech: true },
       { href: '/is-emirleri', label: 'İş emirleri', icon: 'wrench', tech: true },
       { href: '/teklifler', label: 'Teklif onayları', icon: 'receipt', perm: 'estimate.write', badge: counts.approvals, hot: true },
-      { href: '/yapay-zeka', label: 'Yapay zekâ asistanı', icon: 'sparkle', perm: 'inspection.write' },
+      { href: '/yapay-zeka', label: 'Yapay zekâ asistanı', icon: 'chat', perm: 'inspection.write' },
     ]],
     ['Kayıtlar', [
       { href: '/musteriler', label: 'Müşteriler', icon: 'users', perm: 'customer.write' },

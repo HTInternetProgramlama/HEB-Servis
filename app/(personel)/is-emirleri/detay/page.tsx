@@ -201,12 +201,12 @@ function Inspections({ job }: { job: Job }) {
       </form>
     </Card>}
 
-    {writable && <Card title={<span className="title-row">Teknik ön değerlendirme<span className="tag ai">Yapay zekâ</span></span>} sub="Araç bilgisi, kilometre ve şikâyetten muayene kontrol listesi önerir. Kesin teşhis değildir; seçtikleriniz onayınızla bulgu listesine eklenir."
-      actions={<Button icon="sparkle" variant={draft ? 'default' : 'primary'} disabled={thinking} onClick={makeDraft}>{draft ? 'Yeniden oluştur' : 'Öneri oluştur'}</Button>}>
+    {writable && <Card title={<span className="title-row">Teknik ön değerlendirme<span className="tag slate">Yapay zekâ destekli</span></span>} sub="Araç bilgisi, kilometre ve şikâyetten muayene kontrol listesi önerir. Kesin teşhis değildir; seçtikleriniz onayınızla bulgu listesine eklenir."
+      actions={<Button icon="clipboard" variant={draft ? 'default' : 'primary'} disabled={thinking} onClick={makeDraft}>{draft ? 'Yeniden oluştur' : 'Öneri oluştur'}</Button>}>
       <p className="small muted"><Icon name="lock" size={12} /> Modele yalnız marka/model, yıl, kabul km, yakıt türü, şikâyet metni ve aracın önceki bulguları gönderilir. Müşteri adı, telefon, plaka ve iç notlar gönderilmez.</p>
       {thinking && <div className="ai-panel"><div className="ai-loading"><i />Şikâyet ve araç geçmişi değerlendiriliyor…</div></div>}
       {draft && !thinking && <div className="ai-panel">
-        <div className="ai-head"><strong><Icon name={draft.ai ? 'sparkle' : 'bulb'} size={16} />{draft.ai ? 'Yapay zekâ önerisi' : 'Kural tabanlı öneri'}</strong><span className="ai-meta">{draft.engine}</span></div>
+        <div className="ai-head"><strong><Icon name={draft.ai ? 'clipboard' : 'bulb'} size={16} />{draft.ai ? 'Yapay zekâ önerisi' : 'Kural tabanlı öneri'}</strong><span className="ai-meta">{draft.engine}</span></div>
         {draft.notice && <div className="banner warn"><Icon name="alert" size={14} />{draft.notice}</div>}
         <p>{draft.explanation}</p>
         {!!draft.causes?.length && <div><div className="mini-head">Olası nedenler</div><ol className="ai-causes">{draft.causes.map(c => <li key={c}>{c}</li>)}</ol></div>}

@@ -169,3 +169,57 @@ tr.row-late > td { background: color-mix(in srgb, var(--bad-bg) 60%, transparent
 .chat-input .btn { align-self: end; height: 40px }
 /* Asistan paneli açıkken bildirimler üste taşınır, giriş kutusunu örtmez. */
 body:has(.asst-panel) .toasts { bottom: auto; top: calc(72px + env(safe-area-inset-top, 0px)) }
+
+/* ═════════ Sadeleştirme (tasarım denetimi, 30.11.2026) ═════════ */
+/* Durum etiketleri: köşeli, noktasız, hareketsiz */
+.status { height: 22px; padding: 0 7px; border-radius: 4px; box-shadow: none; font-weight: 550 }
+.status i { display: none }
+.status.slate { --c: var(--ink-2); --b: var(--surface-3) }
+.status.teal i, .status.blue i, .bay-steps i.now, .ai-state.on i { animation: none !important }
+.due.late .icon { animation: none }
+.due { border-radius: 4px }
+.tag.ai { background: var(--surface-3); color: var(--ink-2) }
+/* Atölye panosu: renkli sütun çizgileri yok; kart nötr, durum tek sol çizgiyle */
+.board-col.col-0, .board-col.col-1, .board-col.col-2, .board-col.col-3, .board-col.col-4 { border-top-color: var(--line-strong) }
+.frame-late, .frame-risk, .frame-urgent, .frame-urgent.frame-late { border-color: var(--line) !important; box-shadow: var(--shadow) !important }
+.frame-late { box-shadow: inset 3px 0 0 var(--bad), var(--shadow) !important }
+.frame-risk { box-shadow: inset 3px 0 0 var(--warn), var(--shadow) !important }
+.frame-urgent { box-shadow: inset 3px 0 0 var(--accent), var(--shadow) !important }
+.frame-urgent.frame-late { box-shadow: inset 3px 0 0 var(--bad), var(--shadow) !important }
+.board-card.frame-late, .board-card.frame-urgent:not(.frame-late), .board-card.frame-risk:not(.frame-urgent) { background: var(--surface) }
+.urgent-ribbon { border-radius: 0 0 4px 4px; letter-spacing: .04em }
+.prio { border-radius: 4px }
+tr.row-late > td { background: none }
+/* Yapay zekâ sayfası: afiş yerine tek satır durum */
+.ai-status { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface) }
+.ai-status .ai-state { border-radius: 4px; background: none; border: 0; padding: 0; font-size: 13px }
+.ai-state.on i { box-shadow: none }
+.ai-quota { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted) }
+.ai-quota b { color: var(--ink); font-weight: 600 }
+.ai-quota .quota { margin: 0; width: 90px }
+.ai-status .ai-usage { grid-column: auto; display: flex; flex-wrap: wrap; gap: 4px 20px; padding: 0; border: 0; margin-left: auto }
+.ai-status .ai-usage div { display: flex; gap: 6px; align-items: baseline }
+.ai-status .ai-usage dd { font-size: 13px }
+.ai-tools button:hover { transform: none }
+.ai-tools .rk-icon { border-radius: 6px }
+/* Giriş: desen, bindirme ve hap zinciri yok */
+.login-side::before { display: none }
+.login-flow { display: grid; gap: 6px; counter-reset: f }
+.login-flow li { counter-increment: f; display: block; padding: 0; border: 0; border-radius: 0; background: none; font-size: 13.5px; color: var(--ink-2) }
+.login-flow li::before { content: counter(f) ". "; font: 600 12px var(--mono); color: var(--muted) }
+.preview-card { animation: none; box-shadow: var(--shadow); border-radius: var(--radius) }
+/* Listelerde araç minyatürleri gölgesiz */
+.car-thumb .car-img, .vehicle-cell .car-img { filter: none }
+/* Mobil: teslim kutucukları tek satırda kaydırılır, ekranı kaplamaz */
+@media (max-width: 720px) {
+  .delivery-strip { display: flex; overflow-x: auto; gap: 8px; scrollbar-width: none }
+  .delivery-tile { flex: 0 0 auto; grid-template-columns: auto auto; align-items: baseline; gap: 6px; padding: 8px 12px }
+  .delivery-tile b { font-size: 17px }
+  .delivery-tile small { display: none }
+}
+
+/* Görünüm geçmişi araç çubuğu */
+.appearance-bar { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); position: sticky; top: 70px; z-index: 5 }
+.appearance-bar .btn { gap: 5px }
+.appearance-bar .btn.active { border-color: var(--accent); color: var(--accent-ink) }
+.appearance-state { margin-left: auto; font-size: 12.5px; color: var(--muted) }

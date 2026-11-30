@@ -4,9 +4,10 @@ import Link from 'next/link';
 import { Icon, type IconName } from './icons';
 
 const tones: Record<string, string> = {
-  'Bekliyor': 'amber', 'Onaylı': 'blue', 'Geldi': 'teal', 'İş emri açıldı': 'slate', 'İptal': 'red', 'Gelmedi': 'red',
-  'Kabul edildi': 'slate', 'İnceleniyor': 'blue', 'Onay bekliyor': 'amber', 'İşlemde': 'teal', 'Parça bekliyor': 'orange',
-  'Son kontrol': 'violet', 'Teslime hazır': 'green', 'Teslim edildi': 'muted',
+  // Renk yalnız dikkat isteyen durumlarda: kehribar = bekleyen karar, kırmızı = sorun, yeşil = hazır/tamam. Normal aşamalar nötr.
+  'Bekliyor': 'amber', 'Onaylı': 'slate', 'Geldi': 'slate', 'İş emri açıldı': 'muted', 'İptal': 'red', 'Gelmedi': 'red',
+  'Kabul edildi': 'slate', 'İnceleniyor': 'slate', 'Onay bekliyor': 'amber', 'İşlemde': 'slate', 'Parça bekliyor': 'amber',
+  'Son kontrol': 'slate', 'Teslime hazır': 'green', 'Teslim edildi': 'muted',
   'Taslak': 'slate', 'Gönderildi': 'amber', 'Onaylandı': 'green', 'Reddedildi': 'red', 'Geçersiz': 'muted',
   'Uygun': 'green', 'Takip edilmeli': 'amber', 'Acil': 'red',
 };

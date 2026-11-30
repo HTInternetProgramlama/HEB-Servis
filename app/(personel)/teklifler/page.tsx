@@ -19,7 +19,7 @@ export default function EstimatesPage() {
     <thead><tr><th>İş emri</th><th>Araç</th><th className="hide-sm">Müşteri</th><th>Sürüm</th><th className="hide-sm">{mode === 'wait' ? 'Gönderim' : mode === 'draft' ? 'Oluşturma' : 'Karar'}</th><th className="num">Toplam</th></tr></thead>
     <tbody>{list.map(({ j, e }) => <tr key={e.id}>
       <td><Link className="mono strong" href={detailHref('/is-emirleri/detay', j.id)}>{j.no}</Link></td>
-      <td><VehicleCell vehicle={state.vehicles.find(v => v.id === j.vehicleId)} /></td>
+      <td><VehicleCell art={false} vehicle={state.vehicles.find(v => v.id === j.vehicleId)} /></td>
       <td className="hide-sm">{state.customers.find(c => c.id === j.customerId)?.name}<small className="cell-sub">{state.customers.find(c => c.id === j.customerId)?.phone}</small></td>
       <td>v{e.version} <Status value={e.status} /></td>
       <td className="hide-sm small">{mode === 'wait' ? <>{fmtDateTime(e.sentAt)}<small className={'cell-sub ' + (hours(e.sentAt!) > 24 ? 'text-bad' : '')}>{hours(e.sentAt!)} saattir bekliyor</small></> : mode === 'draft' ? fmtDateTime(e.createdAt) : <>{e.decision!.channel} · {e.decision!.by}<small className="cell-sub">{fmtDateTime(e.decision!.at)}</small></>}</td>

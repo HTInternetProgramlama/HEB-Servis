@@ -7,6 +7,7 @@ import { AUDIT_WINDOW } from './repository';
 import { appendOnlyCommands, commandTargets, fingerprint, overwriteCommands } from '../entity-guard';
 import type { Actor, State, User } from '../types';
 import { validCommand } from './validation';
+import { technicianOverview } from '../technician-performance';
 import { normalizeBranding } from '../branding';
 import { ApiError, fail } from './errors';
 import { supabaseAdmin, type RequestAuth } from './supabase';
@@ -50,7 +51,7 @@ export function visibleState(s: State, a: Actor): State {
   }));
   const customerIds = new Set(jobs.map(j => j.customerId));
   const vehicleIds = new Set(jobs.map(j => j.vehicleId));
-  return { ...s, seq: { customer: 0, appointment: 0, job: 0 },
+  return { ...s, technicianPerformance: a.role === 'technician' ? technicianOverview(s, a.userId) : undefined, seq: { customer: 0, appointment: 0, job: 0 },
     settings: { ...s.settings, company: { ...s.settings.company, taxNo: '', taxOffice: '' } },
     users: s.users.filter(u => u.id === a.userId),
     customers: s.customers.filter(c => a.role === 'customer' ? c.id === a.customerId : customerIds.has(c.id)).map(c => a.role === 'technician' ? { ...c, phone: '', email: '', address: '', taxNo: '' } : c),

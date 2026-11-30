@@ -1,5 +1,6 @@
 'use client';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { previewBranding } from './brand-theme';
 import { Button, Card, Field } from './ui';
 import { Icon } from './icons';
 import { BrandLogo } from './brand-logo';
@@ -47,14 +48,49 @@ export async function shrinkLogo(file: File): Promise<string> {
   } finally { URL.revokeObjectURL(url); }
 }
 
-export function AppearanceEditor({ value, onChange, assistant = true }: { value: Branding | undefined; onChange: (b: Branding) => void; assistant?: boolean }) {
+const same = (x: Branding, y: Branding) => JSON.stringify(x) === JSON.stringify(y);
+/** Görünüm değişikliklerinin geri/ileri geçmişi (yalnız bu ekranda, kaydetmeden önce). */
+function useHistory(value: Branding, onChange: (b: Branding) => void) {
+  const past = useRef<Branding[]>([]), future = useRef<Branding[]>([]);
+  const [, bump] = useState(0);
+  const apply = (next: Branding) => { if (same(next, value)) return; past.current = [...past.current.slice(-49), value]; future.current = []; onChange(next); bump(n => n + 1) };
+  const undo = () => { const prev = past.current.pop(); if (!prev) return; future.current.push(value); onChange(prev); bump(n => n + 1) };
+  const redo = () => { const next = future.current.pop(); if (!next) return; past.current.push(value); onChange(next); bump(n => n + 1) };
+  return { apply, undo, redo, canUndo: past.current.length > 0, canRedo: future.current.length > 0, steps: past.current.length };
+}
+
+export function AppearanceEditor({ value, onChange, saved, assistant = true }: { value: Branding | undefined; onChange: (b: Branding) => void; saved?: Branding; assistant?: boolean }) {
   const b = normalizeBranding(value);
-  const set = (p: Partial<Branding>) => onChange(normalizeBranding({ ...b, ...p }));
+  const h = useHistory(b, onChange);
+  const set = (p: Partial<Branding>) => h.apply(normalizeBranding({ ...b, ...p }));
+  const base = normalizeBranding(saved);
+  const changed = saved !== undefined && !same(b, base);
+  const [comparing, setComparing] = useState(false);
+  // Karşılaştırma: basılı tutulduğu ya da açık olduğu sürece kayıtlı görünüm gösterilir; bırakınca yeni hâle dönülür.
+  useEffect(() => { if (!comparing) return; previewBranding(base); return () => previewBranding(changed ? b : null) }, [comparing]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || (e.target as HTMLElement)?.closest('input, textarea, select')) return;
+      if (e.key.toLowerCase() === 'z' && !e.shiftKey) { e.preventDefault(); h.undo() }
+      else if (e.key.toLowerCase() === 'y' || (e.key.toLowerCase() === 'z' && e.shiftKey)) { e.preventDefault(); h.redo() }
+    };
+    window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key);
+  });
+  const toolbar = <div className="appearance-bar" role="toolbar" aria-label="Görünüm geçmişi">
+    <button type="button" className="btn sm" disabled={!h.canUndo} onClick={h.undo} title="Geri al (Ctrl+Z)"><Icon name="left" size={13} />Geri al</button>
+    <button type="button" className="btn sm" disabled={!h.canRedo} onClick={h.redo} title="İleri al (Ctrl+Y)">İleri al<Icon name="right" size={13} /></button>
+    {saved !== undefined && <button type="button" className={'btn sm ' + (comparing ? 'active' : '')} disabled={!changed} aria-pressed={comparing}
+      onPointerDown={() => setComparing(true)} onPointerUp={() => setComparing(false)} onPointerLeave={() => setComparing(false)}
+      onKeyDown={e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); setComparing(true) } }} onKeyUp={() => setComparing(false)}
+      title="Basılı tuttuğunuz sürece kayıtlı görünüm gösterilir"><Icon name="eye" size={13} />{comparing ? 'Kayıtlı görünüm' : 'Basılı tut: kayıtlıyla karşılaştır'}</button>}
+    <span className="appearance-state">{comparing ? 'Şu an kayıtlı görünüm gösteriliyor' : changed ? `${h.steps} değişiklik · kaydedilmedi` : 'Kayıtlı görünüm'}</span>
+  </div>;
   const file = useRef<HTMLInputElement>(null);
   const [logoError, setLogoError] = useState('');
   const weak = contrast(b.accent, '#ffffff') < 3;
 
   return <div className="appearance">
+    {toolbar}
     <div className="appearance-main">
       <Card title="Logo ve marka adı" sub="Logo yan menüde, giriş sayfasında, müşteri portalında ve yazdırılan servis formunda görünür.">
         <div className="logo-drop">

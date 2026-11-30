@@ -146,6 +146,7 @@ export interface ReminderLog { id: string; vehicleId: string; result: ReminderRe
 export interface AuditEntry { id: string; at: string; by: string; role: Role; action: string; ref?: string }
 
 export interface State {
+  technicianPerformance?: import('./technician-performance').TechnicianOverview;
   version: 3;
   seq: { customer: number; appointment: number; job: number };
   settings: Settings;

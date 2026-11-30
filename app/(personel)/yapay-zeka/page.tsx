@@ -10,7 +10,7 @@ import { can, latestEstimate, serviceName } from '@/lib/rules';
 import { detailHref } from '@/lib/routes';
 import { money } from '@/lib/format';
 import type { Job } from '@/lib/types';
-import { AppearanceEditor, ThemeAssistant } from '@/components/appearance';
+import { AppearanceEditor } from '@/components/appearance';
 import { ChatInput, ChatLog, useChat } from '@/components/chat';
 import { previewBranding } from '@/components/brand-theme';
 import { normalizeBranding, type Branding } from '@/lib/branding';
@@ -32,7 +32,7 @@ export default function AiPage() {
   const [status, setStatus] = useState<Status_ | null>(null);
   const [usage, setUsage] = useState<Usage | null>(null);
   const tools = useMemo(() => ([
-    { id: 'ask', icon: 'sparkle', title: 'Atölyeye sor', sub: 'Gecikmeler, gelir, iş yükü hakkında soru sorun', ok: can(actor, 'reports.read') },
+    { id: 'ask', icon: 'chat', title: 'Atölyeye sor', sub: 'Gecikmeler, gelir, iş yükü hakkında soru sorun', ok: can(actor, 'reports.read') },
     { id: 'message', icon: 'mail', title: 'Müşteri mesajı', sub: 'SMS, WhatsApp veya e-posta taslağı', ok: can(actor, 'estimate.write') },
     { id: 'explain', icon: 'receipt', title: 'Teklifi sade anlat', sub: 'Teknik kalemleri müşterinin anlayacağı dille', ok: can(actor, 'estimate.write') },
     { id: 'technical', icon: 'wrench', title: 'Teknik ön değerlendirme', sub: 'Şikâyete göre muayene kontrol listesi', ok: can(actor, 'inspection.write') },
@@ -47,21 +47,16 @@ export default function AiPage() {
   }, [actor.role]);
 
   return <>
-    <PageHeader title="Yapay zekâ asistanı" sub="Servis danışmanı ve teknisyen için taslak üretir. Son karar her zaman personelindir; müşteri adı, telefonu ve iç notlar modele gönderilmez." />
-    <section className="ai-hero">
-      <div className="ai-hero-text">
-        <span className={'ai-state ' + (status?.configured ? 'on' : 'off')}><i />{status ? status.configured ? `${status.provider} bağlı` : 'Kural/şablon motoru' : 'Kontrol ediliyor…'}</span>
-        <h2>Atölyenin verisiyle çalışan asistan</h2>
-        <p>{status?.configured ? `${status.model} modeli kullanılıyor. Bugün ${status.usedToday} / ${status.limit} çağrı yaptınız.` : 'Anahtar tanımlanana kadar her araç, kural ve şablon motoruyla yine çalışır; ekranda hangi motorun cevap verdiği yazar.'}</p>
-        {status?.configured && <div className="quota"><i style={{ width: `${Math.min(100, status.usedToday / status.limit * 100)}%` }} /></div>}
-      </div>
-      <div className="ai-hero-art" aria-hidden="true"><div className="scan" /><CarImage vehicle={{ brand: 'Volkswagen', model: 'Golf', year: 2022 }} eager /></div>
+    <PageHeader title="Yapay zekâ asistanı" sub="Taslak üretir; son karar personelindir. Müşteri adı, telefonu ve iç notlar modele gönderilmez." />
+    <section className="ai-status" aria-label="Yapay zekâ durumu">
+      <span className={'ai-state ' + (status?.configured ? 'on' : 'off')}><i />{status ? status.configured ? `${status.provider} · ${status.model}` : 'Kural ve şablon motoru' : 'Kontrol ediliyor…'}</span>
+      {status?.configured && <span className="ai-quota">Bugün <b>{status.usedToday} / {status.limit}</b> çağrı<span className="quota"><i style={{ width: `${Math.min(100, status.usedToday / status.limit * 100)}%` }} /></span></span>}
       {usage && <dl className="ai-usage">
         <div><dt>30 gün çağrı</dt><dd>{usage.calls}</dd></div>
         <div><dt>Başarılı</dt><dd>{usage.calls ? `%${Math.round(usage.ok / usage.calls * 100)}` : '—'}</dd></div>
-        <div><dt>Token (giriş/çıkış)</dt><dd>{(usage.input / 1000).toFixed(1)}k / {(usage.output / 1000).toFixed(1)}k</dd></div>
+        <div><dt>Token giriş/çıkış</dt><dd>{(usage.input / 1000).toFixed(1)}k / {(usage.output / 1000).toFixed(1)}k</dd></div>
         <div><dt>Ort. süre</dt><dd>{usage.avg_ms ? `${(usage.avg_ms / 1000).toFixed(1)} sn` : '—'}</dd></div>
-        {usage.monthLimit ? <div><dt>Bu ay bütçe</dt><dd>%{Math.min(100, Math.round((usage.monthTokens ?? 0) / usage.monthLimit * 100))} <small className="muted">({((usage.monthTokens ?? 0) / 1000).toFixed(0)}k / {(usage.monthLimit / 1000).toFixed(0)}k token)</small></dd></div> : null}
+        {usage.monthLimit ? <div><dt>Bu ay bütçe</dt><dd>%{Math.min(100, Math.round((usage.monthTokens ?? 0) / usage.monthLimit * 100))} <small className="muted">{((usage.monthTokens ?? 0) / 1000).toFixed(0)}k / {(usage.monthLimit / 1000).toFixed(0)}k</small></dd></div> : null}
       </dl>}
     </section>
 
@@ -151,7 +146,7 @@ function MessageTool({ onDone }: { onDone: () => void }) {
         <span className="eyebrow">2 · Amaç ve kanal</span>
         <div className="chips">{purposes.map(([k, l]) => <button key={k} className={'chip ' + (purpose === k ? 'on' : '')} onClick={() => setPurpose(k)}>{l}</button>)}</div>
         <div className="chips">{['SMS', 'WhatsApp', 'E-posta'].map(k => <button key={k} className={'chip ' + (channel === k ? 'on' : '')} onClick={() => setChannel(k)}>{k}</button>)}<span className="sep" />{['Resmî', 'Samimi'].map(k => <button key={k} className={'chip ' + (tone === k ? 'on' : '')} onClick={() => setTone(k)}>{k}</button>)}</div>
-        <Button variant="primary" icon="sparkle" disabled={!jobId || r.busy} onClick={() => r.go('ai/assist', { task: 'message', jobId, purpose, channel, tone })}>Mesaj taslağı oluştur</Button>
+        <Button variant="primary" icon="mail" disabled={!jobId || r.busy} onClick={() => r.go('ai/assist', { task: 'message', jobId, purpose, channel, tone })}>Mesaj taslağı oluştur</Button>
       </div>
     </div>
     {r.busy && <RoadLoader label="Mesaj yazılıyor…" />}
@@ -176,7 +171,7 @@ function Explain({ onDone }: { onDone: () => void }) {
   return <Card title="Teklifi sade anlat" sub="Teklif kalemleri ve muayene bulgularından müşteriye açıklama hazırlar.">
     <div className="ai-steps">
       <div><span className="eyebrow">İş emri</span><JobPicker jobs={jobs} value={jobId} onChange={setJobId} /></div>
-      <div className="ai-opts"><Button variant="primary" icon="sparkle" disabled={!jobId || r.busy} onClick={() => r.go('ai/assist', { task: 'explain', jobId })}>Açıklama oluştur</Button></div>
+      <div className="ai-opts"><Button variant="primary" icon="receipt" disabled={!jobId || r.busy} onClick={() => r.go('ai/assist', { task: 'explain', jobId })}>Açıklama oluştur</Button></div>
     </div>
     {r.busy && <RoadLoader label="Teklif okunuyor…" />}
     {r.error && <div className="banner bad">{r.error}</div>}
@@ -200,7 +195,7 @@ function Technical({ onDone }: { onDone: () => void }) {
       <div><span className="eyebrow">Açık iş emri</span><JobPicker jobs={jobs} value={jobId} onChange={setJobId} /></div>
       <div className="ai-opts">
         {job && <blockquote className="complaint">“{job.intake.complaint}”<small>{serviceName(state, job.serviceId)} · {job.intake.km.toLocaleString('tr-TR')} km</small></blockquote>}
-        <Button variant="primary" icon="sparkle" disabled={!jobId || r.busy} onClick={() => r.go('ai/technical', { jobId })}>Kontrol listesi öner</Button>
+        <Button variant="primary" icon="wrench" disabled={!jobId || r.busy} onClick={() => r.go('ai/technical', { jobId })}>Kontrol listesi öner</Button>
       </div>
     </div>
     {r.busy && <RoadLoader label="Araç inceleniyor…" vehicle={job && state.vehicles.find(v => v.id === job.vehicleId)} />}
@@ -220,14 +215,11 @@ function ThemeTool() {
   const { state, run } = useApp();
   const saved = normalizeBranding(state.settings.branding);
   const [draft, setDraft] = useState<Branding | null>(null);
-  const [more, setMore] = useState(false);
   useEffect(() => { previewBranding(draft) }, [draft]);
   useEffect(() => () => previewBranding(null), []);
   const save = async () => { if (draft && !await run((s, a) => updateSettings(s, a, { ...s.settings, branding: draft }), 'Görünüm güncellendi')) setDraft(null) };
   return <>
-    <ThemeAssistant current={draft ?? saved} onPatch={p => setDraft(normalizeBranding({ ...(draft ?? saved), ...p }))} />
-    {draft && <div className="banner info"><Icon name="eye" size={15} />Ekrandaki görünüm bir önizlemedir.<span className="btn-row" style={{ marginLeft: 'auto' }}><Button size="sm" onClick={() => setDraft(null)}>Geri al</Button><Button size="sm" variant="primary" onClick={() => void save()}>Görünümü kaydet</Button></span></div>}
-    <div className="btn-row"><Button icon="palette" onClick={() => setMore(!more)}>{more ? 'Ayrıntılı düzenlemeyi gizle' : 'Logo yükle ve elle düzenle'}</Button><Link className="btn" href="/ayarlar">Ayarlar sayfası</Link></div>
-    {more && <AppearanceEditor value={draft ?? saved} onChange={setDraft} assistant={false} />}
+    {draft && <div className="banner info"><Icon name="eye" size={15} />Ekrandaki görünüm bir önizlemedir; kaydedene kadar yalnız sizde görünür.<span className="btn-row" style={{ marginLeft: 'auto' }}><Button size="sm" onClick={() => setDraft(null)}>Vazgeç</Button><Button size="sm" variant="primary" onClick={() => void save()}>Görünümü kaydet</Button></span></div>}
+    <AppearanceEditor value={draft ?? saved} saved={saved} onChange={b => setDraft(JSON.stringify(b) === JSON.stringify(saved) ? null : b)} />
   </>;
 }

@@ -48,7 +48,7 @@ export default function SettingsPage() {
         <Field label="Bakım aralığı" hint="Teslimde sonraki bakım önerisi"><div className="input-pair"><input type="number" min={1000} step={1000} value={s.serviceIntervalKm} onChange={e => setS({ ...s, serviceIntervalKm: Number(e.target.value) })} /><span>km /</span><input type="number" min={1} max={36} value={s.serviceIntervalMonths} onChange={e => setS({ ...s, serviceIntervalMonths: Number(e.target.value) })} /><span>ay</span></div></Field>
       </div>
     </Card>}
-    {tab === 'appearance' && <AppearanceEditor value={s.branding} onChange={branding => setS({ ...s, branding })} />}
+    {tab === 'appearance' && <AppearanceEditor value={s.branding} saved={state.settings.branding ?? normalizeBranding(undefined)} onChange={branding => setS({ ...s, branding })} />}
     {tab === 'hours' && <>
       <Card title="Çalışma saatleri">
         <div className="grid-3 form">
