@@ -218,7 +218,7 @@ export function seed(clock = new Date()): State {
     seq: { customer: customers.length, appointment: appointments.length, job: jobs.length },
     settings: {
       company: { name: 'HEB Otomotiv Servis Hizmetleri', branch: 'Merkez Servis', address: 'Organize Sanayi Bölgesi 2. Cad. No:14, Merkez / Sivas', phone: '0346 000 00 00', email: 'servis@hebservis.test', taxOffice: 'Sivas Kale V.D.', taxNo: '4610000001' },
-      workStart: '09:00', workEnd: '18:00', breakStart: '12:00', breakEnd: '13:00', workDays: [1, 2, 3, 4, 5, 6],
+      dailyCapacity: 12, workStart: '09:00', workEnd: '18:00', breakStart: '12:00', breakEnd: '13:00', workDays: [1, 2, 3, 4, 5, 6],
       vatRate: 20, serviceIntervalKm: 15000, serviceIntervalMonths: 12,
       resources: [
         { id: 'r1', name: 'Lift 1', kind: 'Lift', active: true },

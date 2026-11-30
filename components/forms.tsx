@@ -10,6 +10,7 @@ import {
 } from '@/lib/commands';
 import { addDays, fmtDateTime, hhmm, minutes, money, moneyInput, parseMoney, parseQty, qtyText, today, uid } from '@/lib/format';
 import type { Appointment, Customer, Damage, DamageKind, EstimateLine, Job, JobPriority, NoteCategory, PaymentMethod, Vehicle } from '@/lib/types';
+import { dayLoad, freeSlots, resourceFree } from '@/lib/capacity';
 import { suggestPromise } from '@/lib/delivery';
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? '');
@@ -88,8 +89,16 @@ export function AppointmentForm({ open, onClose, preset, editing, portal }: { op
   const [serviceId, setServiceId] = useState(editing?.serviceId ?? preset?.serviceId ?? state.settings.services[0].id);
   const service = state.settings.services.find(s => s.id === serviceId);
   const vehicles = state.vehicles.filter(v => v.customerId === customerId);
-  const slots: string[] = [];
-  for (let m = minutes(state.settings.workStart); m < minutes(state.settings.workEnd); m += 15) slots.push(hhmm(m));
+  const [date,setDate]=useState(editing?.date ?? preset?.date ?? today());
+  const [duration,setDuration]=useState(editing?.duration ?? service?.duration ?? 60);
+  const [selectedTime,setTime]=useState(editing?.time ?? preset?.time ?? '');
+  const [selectedResource,setResource]=useState(editing?.resourceId ?? preset?.resourceId ?? '');
+  const available=editing?{...state,appointments:state.appointments.filter(a=>a.id!==editing.id)}:state;
+  const load=dayLoad(state,date), full=dayLoad(available,date).full;
+  const slots=freeSlots(available,date,duration).filter(s=>new Date(`${date}T${s.time}:00+03:00`).getTime()>Date.now());
+  const time=slots.some(s=>s.time===selectedTime)?selectedTime:(slots[0]?.time ?? '');
+  const resources=state.settings.resources.filter(r=>r.active&&time&&resourceFree(available,date,time,duration,r.id));
+  const resource=resources.some(r=>r.id===selectedResource)?selectedResource:(resources[0]?.id ?? '');
   return <Modal open={open} onClose={onClose} title={editing ? `Randevuyu değiştir · ${editing.no}` : portal ? 'Randevu talebi' : 'Yeni randevu'} sub={portal ? 'Talebiniz servis danışmanı onayıyla kesinleşir.' : 'Talep olarak açılır; onay sırasında servis alanı çakışması denetlenir.'} width={620}>
     <form className="form" onSubmit={e => {
       e.preventDefault(); const f = new FormData(e.currentTarget);
@@ -99,19 +108,22 @@ export function AppointmentForm({ open, onClose, preset, editing, portal }: { op
       submit(() => run((s, a) => requestAppointment(s, a, input), portal ? 'Randevu talebiniz alındı' : 'Randevu talebi oluşturuldu'), onClose);
     }}>
       <FormError error={error} />
+      <div className="small"><span>Bu gün: {load.used}/{load.limit} dolu</span><progress aria-label="Günlük kapasite" max={load.limit} value={Math.min(load.used,load.limit)} style={{display:'block',width:'100%',height:6,accentColor:full?'var(--bad)':'var(--accent)'}} /></div>
+      {full && <p className="banner bad" role="alert">Bu gün için randevu kapasitesi doldu; başka bir gün seçin.</p>}
+      {!full && !slots.length && <p className="banner warn">Bu tarihte uygun boş saat yok.</p>}
       <div className="grid-2">
         {!portal && <Field label="Müşteri" wide><select value={customerId} disabled={!!editing} onChange={e => setCustomerId(e.target.value)} required><option value="" disabled>Müşteri seçin</option>{state.customers.map(c => <option key={c.id} value={c.id}>{c.name} · {c.phone}</option>)}</select></Field>}
         <Field label="Araç" wide><select key={customerId} name="vehicleId" required disabled={!!editing} defaultValue={editing?.vehicleId ?? preset?.vehicleId ?? (vehicles.length === 1 ? vehicles[0].id : '')}><option value="" disabled>{customerId ? 'Araç seçin' : 'Önce müşteri seçin'}</option>{vehicles.map(v => <option key={v.id} value={v.id}>{v.plate} · {v.brand} {v.model}</option>)}</select></Field>
-        <Field label="Hizmet"><select value={serviceId} disabled={!!editing} onChange={e => setServiceId(e.target.value)}>{state.settings.services.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
-        <Field label="Süre (dk)"><input key={serviceId} name="duration" type="number" min={15} max={480} step={15} required defaultValue={editing?.duration ?? service?.duration ?? 60} readOnly={portal} /></Field>
-        <Field label="Tarih"><input type="date" name="date" min={today()} max={addDays(today(), 90)} required defaultValue={editing?.date ?? preset?.date ?? today()} /></Field>
-        <Field label="Saat"><select name="time" required defaultValue={editing?.time ?? preset?.time ?? '10:00'}>{slots.map(t => <option key={t}>{t}</option>)}</select></Field>
-        <Field label="Servis alanı"><select name="resourceId" defaultValue={editing?.resourceId ?? preset?.resourceId ?? state.settings.resources[0].id}>{state.settings.resources.filter(r => r.active).map(r => <option key={r.id} value={r.id}>{r.name}</option>)}</select></Field>
+        <Field label="Hizmet"><select value={serviceId} disabled={!!editing} onChange={e => {setServiceId(e.target.value);setDuration(state.settings.services.find(s=>s.id===e.target.value)?.duration ?? 60)}}>{state.settings.services.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
+        <Field label="Süre (dk)"><input key={serviceId} name="duration" type="number" min={15} max={480} step={15} required value={duration} onChange={e=>setDuration(Number(e.target.value))} readOnly={portal} /></Field>
+        <Field label="Tarih"><input type="date" name="date" min={today()} max={addDays(today(), 90)} required value={date} onChange={e=>setDate(e.target.value)} /></Field>
+        <Field label="Saat"><select name="time" required value={time} onChange={e=>setTime(e.target.value)}><option value="" disabled>Saat seçin</option>{slots.map(s => <option key={s.time} value={s.time}>{s.time} · {s.free} alan boş</option>)}</select></Field>
+        <Field label="Servis alanı"><select name="resourceId" required value={resource} onChange={e=>setResource(e.target.value)}><option value="" disabled>Alan seçin</option>{resources.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}</select></Field>
         {!portal && !editing && <Field label="Talep kanalı"><select name="source" defaultValue="Telefon"><option>Telefon</option><option>Şube</option></select></Field>}
         {!editing && <Field label="Açıklama / şikâyet" wide><textarea name="note" rows={2} maxLength={500} placeholder="Ör. sabahları ilk çalıştırmada ses geliyor" /></Field>}
       </div>
       <p className="form-note"><Icon name="clock" size={14} />Çalışma saatleri {state.settings.workStart}–{state.settings.workEnd}, öğle arası {state.settings.breakStart}–{state.settings.breakEnd}. {portal && 'Randevuya 2 saatten fazla varken portaldan iptal edebilirsiniz.'}</p>
-      <div className="form-actions"><Button onClick={onClose}>Vazgeç</Button><button className="btn primary" disabled={busy || (!editing && !vehicles.length)}>{busy ? 'Kaydediliyor…' : editing ? 'Değişikliği kaydet' : portal ? 'Talep gönder' : 'Randevu talebi oluştur'}</button></div>
+      <div className="form-actions"><Button onClick={onClose}>Vazgeç</Button><button className="btn primary" disabled={busy || full || !time || !resource || (!editing && !vehicles.length)}>{busy ? 'Kaydediliyor…' : editing ? 'Değişikliği kaydet' : portal ? 'Talep gönder' : 'Randevu talebi oluştur'}</button></div>
     </form>
   </Modal>;
 }

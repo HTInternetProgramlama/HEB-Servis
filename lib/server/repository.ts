@@ -30,7 +30,7 @@ export function flattenState(state: State): Rows {
   };
   const who = (name: string | undefined) => state.users.find(u => u.name === name)?.id ?? null;
   const s = state.settings;
-  put('settings', { id: 1, company: s.company, work_start: s.workStart, work_end: s.workEnd, break_start: s.breakStart, break_end: s.breakEnd, work_days: s.workDays, vat_rate: s.vatRate, service_interval_km: s.serviceIntervalKm, service_interval_months: s.serviceIntervalMonths, branding: s.branding ?? {}, motivation: s.motivation ?? { goals: {} } });
+  put('settings', { id: 1, daily_capacity: s.dailyCapacity ?? 12, company: s.company, work_start: s.workStart, work_end: s.workEnd, break_start: s.breakStart, break_end: s.breakEnd, work_days: s.workDays, vat_rate: s.vatRate, service_interval_km: s.serviceIntervalKm, service_interval_months: s.serviceIntervalMonths, branding: s.branding ?? {}, motivation: s.motivation ?? { goals: {} } });
   s.resources.forEach(r => put('resources', { id: r.id, name: r.name, kind: r.kind, active: r.active }));
   state.catalog.forEach(c => put('catalog_items', { id: c.id, kind: c.kind, code: c.code, name: c.name, unit: c.unit, unit_price: c.unitPrice, active: c.active }));
   s.services.forEach(v => {
@@ -80,7 +80,7 @@ export async function readRelationalState(client: Pick<PoolClient, "query">, opt
   const state: State = {
     recognitions: (d.recognitions ?? []).map(r => ({ id: r.id, kind: r.kind, technicianId: r.technician_id, ...(r.from_user ? { fromUser: r.from_user } : {}), ...(r.from_customer ? { fromCustomer: r.from_customer } : {}), ...(r.job_id ? { jobId: r.job_id } : {}), message: r.message, at: iso(r.at)! })),
     version: 3, seq: { customer: co.seq_customer, appointment: co.seq_appointment, job: co.seq_job },
-    settings: { motivation: s.motivation ?? undefined, company: s.company, workStart: time(s.work_start), workEnd: time(s.work_end), breakStart: time(s.break_start), breakEnd: time(s.break_end), workDays: s.work_days, vatRate: s.vat_rate, serviceIntervalKm: s.service_interval_km, serviceIntervalMonths: s.service_interval_months,
+    settings: { dailyCapacity: s.daily_capacity ?? 12, motivation: s.motivation ?? undefined, company: s.company, workStart: time(s.work_start), workEnd: time(s.work_end), breakStart: time(s.break_start), breakEnd: time(s.break_end), workDays: s.work_days, vatRate: s.vat_rate, serviceIntervalKm: s.service_interval_km, serviceIntervalMonths: s.service_interval_months,
       ...(s.branding && Object.keys(s.branding).length ? { branding: normalizeBranding(s.branding) } : {}),
       resources: d.resources.map(r => ({ id: r.id, name: r.name, kind: r.kind, active: r.active })),
       services: d.service_types.map(r => ({ id: r.id, name: r.name, duration: r.duration_min, catalogIds: d.service_type_items.filter(i => i.service_type_id === r.id).map(i => i.catalog_item_id) })),

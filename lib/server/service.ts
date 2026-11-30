@@ -1,3 +1,5 @@
+import { dayLoad } from '../capacity';
+import { addDays, today } from '../format';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { db, readState, transaction, writeState } from './database';
@@ -54,6 +56,7 @@ export function visibleState(s: State, a: Actor): State {
   const customerIds = new Set(jobs.map(j => j.customerId));
   const vehicleIds = new Set(jobs.map(j => j.vehicleId));
   return { ...s,
+    capacityView: a.role === 'customer' ? { loads: Object.fromEntries(Array.from({length:91},(_,i)=>{const day=addDays(today(),i);return [day,dayLoad(s,day)];})), bookings: s.appointments.filter(ap=>['Bekliyor','Onaylı','Geldi','İş emri açıldı'].includes(ap.status)&&ap.date>=today()&&ap.date<=addDays(today(),90)).map(({date,time,duration,resourceId})=>({date,time,duration,resourceId})) } : undefined,
     recognitions: (s.recognitions ?? []).filter(r => a.role === 'customer' ? r.kind === 'customer' && r.fromCustomer === a.customerId : r.technicianId === a.userId).map(r => a.role === 'customer' ? r : { ...r, fromCustomer: undefined, fromUser: undefined, jobId: undefined, message: maskPersonal(r.message, s.customers.map(c => c.name)) }),
     jobTechnicianNames: a.role === 'customer' ? Object.fromEntries(jobs.map(j => [j.id, s.users.find(u => u.id === s.jobs.find(full => full.id === j.id)?.technicianId)?.name.split(/\s+/)[0] ?? 'Teknisyen'])) : undefined,
     motivationView: a.role === 'technician' ? motivationView(s, a.userId) : { team: motivationView(s).team, ownGoals: [], counts: {}, specialties: {} },

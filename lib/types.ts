@@ -34,6 +34,7 @@ export interface DevelopmentGoal { metric: MotivationMetric; target: number; dea
 export interface Motivation { goals: Record<string, DevelopmentGoal[]>; team?: { month: string; target: number; reward: string } }
 export interface Recognition { id: string; kind: 'customer' | 'peer'; technicianId: string; fromUser?: string; fromCustomer?: string; jobId?: string; message: string; at: string }
 export interface Settings {
+  dailyCapacity: number;
   motivation?: Motivation;
   company: Company;
   workStart: string; workEnd: string; breakStart: string; breakEnd: string;
@@ -152,6 +153,7 @@ export interface ReminderLog { id: string; vehicleId: string; result: ReminderRe
 export interface AuditEntry { id: string; at: string; by: string; role: Role; action: string; ref?: string }
 
 export interface State {
+  capacityView?: { loads: Record<string, import('./capacity').DayLoad>; bookings: {date:string; time:string; duration:number; resourceId:string}[] };
   recognitions?: Recognition[];
   motivationView?: import('./motivation').MotivationView;
   jobTechnicianNames?: Record<string, string>;

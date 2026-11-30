@@ -1,0 +1,50 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { seed } from '../lib/seed';
+import { dayLoad, freeSlots } from '../lib/capacity';
+import { requestAppointment, rescheduleAppointment, updateSettings } from '../lib/rules';
+import { visibleState } from '../lib/server/service';
+import { addDays, today } from '../lib/format';
+import type { Actor, State } from '../lib/types';
+const clock=new Date('2099-01-05T06:00:00Z');
+const actor:Actor={userId:'u-admin',name:'Admin',role:'admin'};
+const input={customerId:'c1',vehicleId:'v1',serviceId:'s-maint',date:'2099-01-06',time:'09:00',duration:60,resourceId:'r1',note:'',source:'Telefon' as const};
+const base=():State=>({...seed(clock),appointments:[],jobs:[]});
+test('kapasite: iptal/gelmedi hariç talepler ve İstanbul günündeki randevusuz işler sayılır',()=>{
+ const s=requestAppointment(base(),actor,input,clock);
+ const template=s.appointments[0];
+ s.appointments.push({...template,id:'cancel',status:'İptal'},{...template,id:'no-show',status:'Gelmedi'});
+ const j=seed(clock).jobs[0];
+ s.jobs=[{...j,id:'walk',appointmentId:undefined,createdAt:'2099-01-05T21:00:00Z'},{...j,id:'linked',appointmentId:template.id,createdAt:'2099-01-06T07:00:00Z'}];
+ assert.deepEqual(dayLoad(s,input.date),{limit:12,used:2,left:10,full:false});
+ assert.deepEqual(dayLoad({...s,settings:{...s.settings,dailyCapacity:1}},input.date),{limit:1,used:2,left:0,full:true});
+});
+test('kapasite: mola, kapalı gün, süre/çakışma, pasif alan ve bitişik saat',()=>{
+ const s=requestAppointment(base(),actor,input,clock);
+ s.settings.resources=s.settings.resources.filter(r=>r.id==='r1'||r.id==='r2');
+ assert.equal(freeSlots(s,input.date,60).find(x=>x.time==='09:00')!.free,1);
+ assert.equal(freeSlots(s,input.date,60).find(x=>x.time==='10:00')!.free,2);
+ assert.equal(freeSlots(s,input.date,60).some(x=>x.time==='11:30'||x.time==='12:00'),false);
+ s.settings.resources.find(r=>r.id==='r2')!.active=false;
+ assert.equal(freeSlots(s,input.date,60).some(x=>x.time==='09:00'),false);
+ assert.equal(freeSlots(s,'2099-01-11',60).length,0);
+ assert.equal(freeSlots(s,'2099-02-30',60).length,0);
+});
+test('kapasite: personel/müşteri dolu günde reddedilir; taşıma kendi kaydını saymaz',()=>{
+ let s=requestAppointment(base(),actor,input,clock);s.settings.dailyCapacity=1;
+ const other={...input,customerId:'c2',vehicleId:'v2',time:'14:00'};
+ assert.throws(()=>requestAppointment(s,actor,other,clock),/kapasitesi doldu/);
+ assert.throws(()=>requestAppointment(s,{userId:'u-c2',role:'customer',name:'Mert',customerId:'c2'},other,clock),/kapasitesi doldu/);
+ assert.doesNotThrow(()=>rescheduleAppointment(s,actor,s.appointments[0].id,{date:input.date,time:'10:00',resourceId:'r1',duration:60},clock));
+ const first=s.appointments[0];s=requestAppointment(s,actor,{...other,date:'2099-01-07'},clock);
+ assert.throws(()=>rescheduleAppointment(s,actor,first.id,{date:'2099-01-07',time:'15:00',resourceId:'r1',duration:60},clock),/kapasitesi doldu/);
+ assert.throws(()=>requestAppointment({...s,settings:{...s.settings,dailyCapacity:12}},actor,{...other,time:'09:30'},clock),/boş servis alanı/);
+ assert.throws(()=>updateSettings(s,actor,{...s.settings,dailyCapacity:0}),/kapasitesi/);
+});
+test('kapasite: portal başka müşterilerin kayıtları olmadan aynı boş saatleri görür',()=>{
+ const now=new Date();const date=addDays(today(now),1);const s=base();s.appointments=[{...seed(clock).appointments[0],id:'hidden',customerId:'c2',vehicleId:'v2',date,time:'09:00',duration:60,resourceId:'r1',status:'Bekliyor'}];
+ const customer:Actor={userId:'u-c1',name:'Ayşe',role:'customer',customerId:'c1'};
+ const view=visibleState(s,customer);
+ assert.equal(view.appointments.length,0);assert.deepEqual(dayLoad(view,date),dayLoad(s,date));assert.deepEqual(freeSlots(view,date,60),freeSlots(s,date,60));
+ const json=JSON.stringify(view.capacityView);assert.equal(json.includes('customerId'),false);assert.equal(json.includes('hidden'),false);
+});

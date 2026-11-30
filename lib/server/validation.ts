@@ -23,6 +23,7 @@ const storedGoal = object({ metric: one('onTime', 'findings', 'photoRate', 'deli
 const teamGoal = object({ month: str, target: num, reward: str });
 const motivation = object({ goals: v => !!v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length <= 200 && Object.values(v).every(a => Array.isArray(a) && a.length <= 2 && a.every(storedGoal)), team: optional(teamGoal) });
 const settings = object({
+  dailyCapacity: v => Number.isInteger(v) && Number(v)>=1 && Number(v)<=200,
   motivation: optional(motivation),
   company: object({ name: str, branch: str, address: str, phone: str, email: str, taxOffice: str, taxNo: str }),
   workStart: str, workEnd: str, breakStart: str, breakEnd: str, workDays: list(one(1, 2, 3, 4, 5, 6, 7)), vatRate: num, serviceIntervalKm: num, serviceIntervalMonths: num,

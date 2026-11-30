@@ -34,9 +34,12 @@ function withSentEstimate() {
 
 test('BK-01: aynı alan ve çakışan saatte yalnız bir randevu onaylanır; farklı alan ve bitişik saat serbesttir', () => {
   let s = requestAppointment(base(), advisor, slot, clock);
-  s = requestAppointment(s, advisor, { ...slot, customerId: 'c2', vehicleId: 'v2', time: '09:30' }, clock);
+  assert.throws(() => requestAppointment(s, advisor, { ...slot, customerId: 'c2', vehicleId: 'v2', time: '09:30' }, clock), /boş servis alanı/);
+  // Önceden kaydedilmiş çakışan taleplerde onay aşamasının koruması da sürer.
+  s = { ...s, seq: { ...s.seq, appointment: s.seq.appointment + 1 }, appointments: [...s.appointments, { ...s.appointments[0], id: 'legacy-clash', no: 'R-legacy', customerId: 'c2', vehicleId: 'v2', time: '09:30' }] };
   s = confirmAppointment(s, advisor, s.appointments[0].id, clock);
   assert.throws(() => confirmAppointment(s, advisor, s.appointments[1].id, clock), /çakışma/);
+  s = { ...s, appointments: s.appointments.map(a => a.id === 'legacy-clash' ? { ...a, status: 'İptal' } : a) };
   s = requestAppointment(s, advisor, { ...slot, customerId: 'c3', vehicleId: 'v3', time: '10:00' }, clock);
   assert.doesNotThrow(() => confirmAppointment(s, advisor, s.appointments[2].id, clock));
   s = requestAppointment(s, advisor, { ...slot, customerId: 'c5', vehicleId: 'v4', time: '09:30', resourceId: 'r2' }, clock);

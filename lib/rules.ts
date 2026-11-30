@@ -1,3 +1,4 @@
+import { dayLoad, resourceFree } from './capacity';
 import { validWarrantyDate } from './warranty';
 import type {
   Actor, Appointment, Channel, CatalogItem, Customer, CustomerNote, Damage, Estimate, EstimateLine, Evaluation,
@@ -153,6 +154,8 @@ export function requestAppointment(state: State, actor: Actor, input: Appointmen
   ensure(state.settings.services.some(s => s.id === input.serviceId), 'Geçerli bir hizmet seçin.');
   ensure(input.note.length <= 500, 'Açıklama en fazla 500 karakter olabilir.');
   validateSlot(state.settings, input, clock);
+  ensure(!dayLoad(state,input.date).full, 'Bu gün için randevu kapasitesi doldu; başka bir gün seçin.');
+  ensure(resourceFree(state,input.date,input.time,input.duration,input.resourceId), 'Bu saatte boş servis alanı yok.');
   ensure(!state.appointments.some(a => a.vehicleId === input.vehicleId && a.date === input.date && ['Bekliyor', 'Onaylı'].includes(a.status)), 'Bu araç için aynı gün açık bir randevu zaten var.');
   const seq = state.seq.appointment + 1;
   const a: Appointment = { ...input, id: uid(), no: 'R-' + pad(seq, 5), status: 'Bekliyor', createdAt: nowIso(clock), createdBy: actor.name };
@@ -174,6 +177,9 @@ export function rescheduleAppointment(state: State, actor: Actor, id: string, ch
   ensure(['Bekliyor', 'Onaylı'].includes(a.status), 'Yalnız açık randevular değiştirilebilir.');
   const next = { ...a, ...change };
   validateSlot(state.settings, next, clock);
+  const available = { ...state, appointments: state.appointments.filter(x=>x.id!==id) };
+  ensure(!dayLoad(available,next.date).full, 'Bu gün için randevu kapasitesi doldu; başka bir gün seçin.');
+  ensure(resourceFree(available,next.date,next.time,next.duration,next.resourceId), 'Bu saatte boş servis alanı yok.');
   if (a.status === 'Onaylı') { const clash = findClash(state, next); ensure(!clash, `Seçilen saatte ${clash?.no} ile çakışma var.`) }
   return { ...state, appointments: state.appointments.map(b => b.id === id ? next : b) };
 }
@@ -564,6 +570,7 @@ export function updateSettings(state: State, actor: Actor, settings: Settings): 
   ensure(s.company.name.trim().length >= 2, 'Firma adı zorunlu.');
   for (const t of [s.workStart, s.workEnd, s.breakStart, s.breakEnd]) minutes(t);
   ensure(minutes(s.workStart) < minutes(s.breakStart) && minutes(s.breakStart) < minutes(s.breakEnd) && minutes(s.breakEnd) < minutes(s.workEnd), 'Çalışma ve mola saatleri sıralı olmalı.');
+  ensure(Number.isInteger(s.dailyCapacity) && s.dailyCapacity >= 1 && s.dailyCapacity <= 200, 'Günlük araç kapasitesi 1–200 olmalı.');
   ensure(s.workDays.length > 0, 'En az bir çalışma günü seçin.');
   ensure(Number.isInteger(s.vatRate) && s.vatRate >= 0 && s.vatRate <= 50, 'KDV oranı 0–50 arası tam sayı olmalı.');
   ensure(Number.isInteger(s.serviceIntervalKm) && s.serviceIntervalKm >= 1000 && s.serviceIntervalKm <= 100000, 'Bakım aralığı 1.000–100.000 km olmalı.');

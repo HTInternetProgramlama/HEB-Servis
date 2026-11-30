@@ -1,4 +1,6 @@
 'use client';
+import { dayLoad } from '@/lib/capacity';
+import type { State } from '@/lib/types';
 import { detailHref } from '@/lib/routes';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -63,7 +65,7 @@ export default function AppointmentsPage() {
         {view === 'week' ? <div className="heb-week-scroll"><div className="heb-week-grid" style={{ gridTemplateColumns: '68px repeat(7, minmax(150px, 1fr))' }}>
           <div className="heb-week-corner">SAAT</div>
           {week.map(date => <button key={date} className={`heb-week-head ${date === today() ? 'is-today' : ''} ${date === day ? 'is-selected' : ''}`} onClick={() => { setDay(date); setView('day') }} aria-label={`${fmtLongDate(date)}, günlük görünümü aç`}>
-            <span>{fmtDate(date, { weekday: 'long' })}</span><strong>{fmtDate(date, { day: '2-digit', month: 'short' })}</strong><small>{!s.workDays.includes(weekday(date)) ? 'Servis kapalı' : `${state.appointments.filter(a => a.date === date && !['İptal', 'Gelmedi', 'Bekliyor'].includes(a.status)).length} randevu`}</small>
+            <span>{fmtDate(date, { weekday: 'long' })}</span><strong>{fmtDate(date, { day: '2-digit', month: 'short' })}</strong><small>{!s.workDays.includes(weekday(date)) ? 'Servis kapalı' : <CapacityBadge state={state} date={date}/>}</small>
           </button>)}
           <div className="heb-week-times">{rows.map(m => <span key={m} style={{ height: WEEK_ROW }}>{hhmm(m)}</span>)}</div>
           {week.map(date => {
@@ -83,7 +85,7 @@ export default function AppointmentsPage() {
             </div>;
           })}
         </div></div> : <>
-        <div className="heb-day-title"><strong>{fmtLongDate(day)}</strong><span>Servis alanlarına göre günlük görünüm</span></div>
+        <div className="heb-day-title"><strong>{fmtLongDate(day)}</strong><span><CapacityBadge state={state} date={day}/></span></div>
         {closedDay ? <Empty icon="calendar" title="Servis bu gün kapalı">Çalışma günleri ayarlardan değiştirilebilir.</Empty> :
           <div className="schedule-scroll">
             <div className="schedule" style={{ gridTemplateColumns: `68px repeat(${resources.length}, minmax(150px, 1fr))` }}>
@@ -171,4 +173,9 @@ function AppointmentDetail({ a, onClose, onEdit, onIntake }: { a: Appointment; o
       <p>Randevu kapasitesi serbest bırakılır ve müşteri geçmişine “gelmedi” olarak işlenir.</p>
     </Modal>
   </Card>;
+}
+
+function CapacityBadge({state,date}:{state:State;date:string}) {
+ const load=dayLoad(state,date);
+ return <span style={{color:load.full?'var(--bad)':load.used/load.limit>=.8?'var(--warn)':'var(--muted)'}}>{load.used}/{load.limit}</span>;
 }

@@ -52,6 +52,7 @@ export default function SettingsPage() {
     {tab === 'hours' && <>
       <Card title="Çalışma saatleri">
         <div className="grid-3 form">
+          <Field label="Günlük araç kapasitesi"><input type="number" min={1} max={200} required value={s.dailyCapacity ?? 12} onChange={e=>setS({...s,dailyCapacity:Number(e.target.value)})}/></Field>
           <Field label="Açılış"><input type="time" step={900} value={s.workStart} onChange={e => setS({ ...s, workStart: e.target.value })} /></Field>
           <Field label="Kapanış"><input type="time" step={900} value={s.workEnd} onChange={e => setS({ ...s, workEnd: e.target.value })} /></Field>
           <div />
