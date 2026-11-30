@@ -37,7 +37,7 @@ export function DriftLoader({ label = 'Yükleniyor…', size = 112 }: { label?: 
 /** Yolda giden araç: yapay zekâ beklerken ve kısa işlemlerde. */
 export function RoadLoader({ label, vehicle }: { label?: string; vehicle?: Pick<Vehicle, 'brand' | 'model' | 'year'> }) {
   return <div className="road" role="status" aria-live="polite">
-    <div className="road-car"><CarImage vehicle={vehicle ?? { brand: 'Volkswagen', model: 'Golf', year: 2022 }} eager /></div>
+    <div className="road-car"><CarImage vehicle={vehicle ?? { brand: 'Volkswagen', model: 'Golf', year: 2022 }} eager swatch={false} /></div>
     <div className="road-lines" aria-hidden="true" />
     {label && <span>{label}</span>}
   </div>;

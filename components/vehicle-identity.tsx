@@ -1,4 +1,5 @@
 'use client';
+import { colorTone } from '@/lib/vehicle-colors';
 import { pagesBasePath } from '@/lib/routes';
 import { vehicleImage } from '@/lib/vehicle-media';
 import { plateText } from '@/lib/format';
@@ -29,10 +30,15 @@ export function BrandMark({ brand }: { brand: string }) {
 }
 
 /** Araç görseli: modele özel illüstrasyon, yoksa kasa tipine göre markasız çizim. */
-export function CarImage({ vehicle, className, eager }: { vehicle: Pick<Vehicle, 'brand' | 'model' | 'year'>; className?: string; eager?: boolean }) {
+export function CarImage({ vehicle, className, eager, swatch = true }: { vehicle: Pick<Vehicle, 'brand' | 'model' | 'year'> & { color?: string }; className?: string; eager?: boolean; swatch?: boolean }) {
   const img = vehicleImage(vehicle);
+  // Çizimler tek renk (beyaz); aracın gerçek rengi sağ üstte küçük bir renk noktasıyla gösterilir.
+  const tone = swatch ? colorTone(vehicle.color) : null;
+  const picture = (
   // eslint-disable-next-line @next/next/no-img-element
-  return <img className={'car-img ' + (img.generic ? 'generic ' : '') + (className ?? '')} src={pagesBasePath + img.src} width={720} height={480} alt={img.generic ? '' : `${vehicle.brand} ${img.label}`} loading={eager ? 'eager' : 'lazy'} decoding="async" draggable={false} />;
+  <img className={'car-img ' + (img.generic ? 'generic ' : '') + (className ?? '')} src={pagesBasePath + img.src} width={720} height={480} alt={img.generic ? '' : `${vehicle.brand} ${img.label}`} loading={eager ? 'eager' : 'lazy'} decoding="async" draggable={false} />);
+  if (!tone) return picture;
+  return <>{picture}<span className="car-swatch" title={`Renk: ${vehicle.color}`}><i style={{ background: tone }} aria-hidden="true" /><b>{vehicle.color}</b></span></>;
 }
 
 /** Büyük araç görseli ve açıklaması (iş emri, araç kartı, portal). */
