@@ -1,4 +1,5 @@
 'use client';
+import { VehicleInfo } from '@/components/vehicle-info';
 import { detailHref } from '@/lib/routes';
 import { Suspense, useState } from 'react';
 import Link from 'next/link';
@@ -51,7 +52,8 @@ function VehicleDetail() {
       <aside className="detail-side">
         <Card><CarDrawing vehicle={v} /></Card>
         <Card title="Araç bilgileri">
-          <KV cols={1} items={[['Sahibi', owner ? (can(actor, 'customer.write') ? <Link href={detailHref('/musteriler/detay', owner.id)}>{owner.name}</Link> : owner.name) : '—'], ['Şasi no', <span className="mono small" key="vin">{v.vin || '—'}</span>], ['Yakıt / vites', `${v.fuel} · ${v.transmission}`], ['Son bilinen km', km(v.km)], ['Kayıt', fmtDate(v.createdAt)]]} />
+          <VehicleInfo vehicle={v} />
+          <KV cols={1} items={[['Sahibi', owner ? (can(actor, 'customer.write') ? <Link href={detailHref('/musteriler/detay', owner.id)}>{owner.name}</Link> : owner.name) : '—'], ['Şasi no', <span className="mono small" key="vin">{v.vin || '—'}</span>], ['Kayıt', fmtDate(v.createdAt)]]} />
         </Card>
         <Card title="Bakım planı">
           <KV cols={1} items={[['Sonraki bakım tarihi', <span key="d" className={due ? 'text-bad strong' : ''}>{fmtDate(v.nextServiceDate)}</span>], ['Sonraki bakım km', v.nextServiceKm ? km(v.nextServiceKm) : '—'], ['Kalan', v.nextServiceKm ? km(Math.max(0, v.nextServiceKm - v.km)) : '—']]} />

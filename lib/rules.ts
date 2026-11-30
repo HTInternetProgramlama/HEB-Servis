@@ -1,3 +1,4 @@
+import { validWarrantyDate } from './warranty';
 import type {
   Actor, Appointment, Channel, CatalogItem, Customer, CustomerNote, Damage, Estimate, EstimateLine, Evaluation,
   Inspection, InspectionResult, Job, JobPriority, JobStatus, NoteCategory, Payment, PaymentMethod, ReminderResult, Role,
@@ -99,6 +100,8 @@ export function updateCustomer(state: State, actor: Actor, id: string, input: Cu
 export type VehicleInput = Omit<Vehicle, 'id' | 'createdAt' | 'nextServiceDate' | 'nextServiceKm'>;
 function validateVehicle(state: State, input: VehicleInput, selfId?: string) {
   ensure(state.customers.some(c => c.id === input.customerId), 'Önce kayıtlı bir müşteri seçin.');
+  ensure(input.warrantyUntil === undefined || validWarrantyDate(input.warrantyUntil), 'Geçerli bir garanti bitiş tarihi girin.');
+  ensure(input.warrantyKm === undefined || (Number.isInteger(input.warrantyKm) && input.warrantyKm >= 0 && input.warrantyKm <= 2147483647), 'Garanti kilometresi 0 veya pozitif tam sayı olmalı.');
   const plate = normalizePlate(input.plate);
   ensure(/^\d{2}[A-ZÇĞİÖŞÜ]{1,3}\d{2,5}$/.test(plate), 'Plakayı 58 ABC 123 biçiminde girin.');
   ensure(!state.vehicles.some(v => v.id !== selfId && normalizePlate(v.plate) === plate), 'Bu plaka başka bir araç kaydında kullanılıyor.');
@@ -555,6 +558,7 @@ export function logReminder(state: State, actor: Actor, input: { vehicleId: stri
   return { ...state, reminders: [...state.reminders, { id: uid(), ...input, note: input.note.trim(), by: actor.name, ...stamp(clock) }] };
 }
 export function updateSettings(state: State, actor: Actor, settings: Settings): State {
+  ensure(JSON.stringify(settings.motivation ?? null) === JSON.stringify(state.settings.motivation ?? null), 'Motivasyon hedefleri kendi yönetim formundan güncellenmeli.');
   need(actor, 'settings.write');
   const s = settings;
   ensure(s.company.name.trim().length >= 2, 'Firma adı zorunlu.');
@@ -622,4 +626,51 @@ export function dueReminders(state: State, clock = new Date()) {
     const last = state.reminders.filter(r => r.vehicleId === v.id).at(-1);
     return [{ vehicle: v, daysLeft, kmLeft, overdue: (daysLeft !== null && daysLeft < 0) || (kmLeft !== null && kmLeft < 0), hasAppointment: open, last }];
   }).sort((a, b) => (a.daysLeft ?? 999) - (b.daysLeft ?? 999));
+}
+
+
+/** Müşteri teşekkürleri ve akran takdiri yalnız eklenir; sınırlar güncel sunucu durumunda kontrol edilir. */
+export function thankTechnician(state: State, actor: Actor, jobId: string, message: string, clock = new Date()): State {
+  ensure(actor.role === 'customer' && !!actor.customerId, 'Bu işlem yalnız müşteri hesabına açıktır.');
+  const job = findJob(state, jobId);
+  ensure(job.customerId === actor.customerId && job.status === 'Teslim edildi', 'Yalnız kendi teslim edilmiş işiniz için teşekkür edebilirsiniz.');
+  ensure(state.users.some(u => u.id === job.technicianId && u.role === 'technician') || !!state.jobTechnicianNames?.[jobId], 'Teknisyen bulunamadı.');
+  ensure(typeof message === 'string' && message.trim().length <= 200, 'Mesaj en fazla 200 karakter olabilir.');
+  ensure(!(state.recognitions ?? []).some(r => r.kind === 'customer' && r.jobId === jobId), 'Bu iş için zaten teşekkür kaydedildi.');
+  return { ...state, recognitions: [...(state.recognitions ?? []), { id: uid(), kind: 'customer', technicianId: job.technicianId, fromCustomer: actor.customerId, jobId, message: message.trim(), at: nowIso(clock) }] };
+}
+export function recognizePeer(state: State, actor: Actor, technicianId: string, message: string, clock = new Date()): State {
+  ensure(['admin', 'advisor', 'technician'].includes(actor.role), 'Bu işlem yalnız personele açıktır.');
+  ensure(technicianId !== actor.userId, 'Kendinize takdir veremezsiniz.');
+  ensure(state.users.some(u => u.id === technicianId && u.role === 'technician' && u.active) || !!state.technicianPerformance?.periods.all.standings.some(t => t.id === technicianId), 'Aktif bir teknisyen seçin.');
+  ensure(typeof message === 'string' && message.trim().length <= 140, 'Mesaj en fazla 140 karakter olabilir.');
+  const month = today(clock).slice(0, 7);
+  ensure((state.recognitions ?? []).filter(r => r.kind === 'peer' && r.fromUser === actor.userId && today(new Date(r.at)).slice(0, 7) === month).length < 2, 'Ayda en fazla 2 akran takdiri verebilirsiniz.');
+  return { ...state, recognitions: [...(state.recognitions ?? []), { id: uid(), kind: 'peer', technicianId, fromUser: actor.userId, message: message.trim(), at: nowIso(clock) }] };
+}
+export function setTechnicianGoals(state: State, actor: Actor, technicianId: string, goals: Omit<import('./types').DevelopmentGoal, 'createdAt'>[], clock = new Date()): State {
+  ensure(actor.role === 'admin', 'Hedefleri yalnız yönetici belirleyebilir.');
+  ensure(state.users.some(u => u.id === technicianId && u.role === 'technician'), 'Teknisyen bulunamadı.');
+  ensure(Array.isArray(goals) && goals.length <= 2, 'En fazla 2 hedef belirleyin.');
+  ensure(new Set(goals.map(g => g.metric)).size === goals.length, 'Aynı metrik için tek hedef belirleyin.');
+  for (const g of goals) {
+    ensure(['onTime', 'findings', 'photoRate', 'deliveries'].includes(g.metric), 'Hedef metriği geçersiz.');
+    ensure(Number.isFinite(g.target) && g.target > 0 && g.target <= (['onTime', 'photoRate'].includes(g.metric) ? 100 : 10000) && (['onTime', 'photoRate'].includes(g.metric) || Number.isInteger(g.target)), 'Hedef değeri geçersiz.');
+    ensure(/^\d{4}-\d{2}-\d{2}$/.test(g.deadline) && Number.isFinite(Date.parse(g.deadline)) && new Date(g.deadline).toISOString().slice(0, 10) === g.deadline && g.deadline >= today(clock), 'Bitiş tarihi geçersiz veya geçmişte.');
+  }
+  const motivation = state.settings.motivation ?? { goals: {} };
+  return { ...state, settings: { ...state.settings, motivation: { ...motivation, goals: { ...motivation.goals, [technicianId]: goals.map(g => ({ ...g, createdAt: motivation.goals[technicianId]?.find(old => old.metric === g.metric)?.createdAt ?? nowIso(clock) })) } } } };
+}
+export function setTeamGoal(state: State, actor: Actor, input: { month: string; target: number; reward: string }): State {
+  ensure(actor.role === 'admin', 'Takım hedefini yalnız yönetici belirleyebilir.');
+  ensure(/^\d{4}-(0[1-9]|1[0-2])$/.test(input.month), 'Ay geçersiz.');
+  ensure(Number.isFinite(input.target) && input.target > 0 && input.target <= 100, 'Oran 0 ile 100 arasında olmalı.');
+  ensure(typeof input.reward === 'string' && input.reward.trim().length <= 200, 'Ödül metni en fazla 200 karakter olabilir.');
+  return { ...state, settings: { ...state.settings, motivation: { ...(state.settings.motivation ?? { goals: {} }), team: { ...input, reward: input.reward.trim() } } } };
+}
+
+
+export function registerCustomerWithVehicle(state: State, actor: Actor, customer: CustomerInput, vehicle: Omit<VehicleInput, 'customerId'>, clock = new Date()): State {
+  const next = addCustomer(state, actor, customer, clock);
+  return addVehicle(next, actor, { ...vehicle, customerId: next.customers.at(-1)!.id }, clock);
 }

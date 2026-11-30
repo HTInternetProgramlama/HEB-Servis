@@ -1,14 +1,16 @@
 'use client';
 import { useState } from 'react';
 import { useApp } from '@/components/store';
-import { Button, Card, Empty, Field, FormError, Modal, PageHeader, Search, useFormRunner } from '@/components/ui';
+import { Button, Card, Empty, Field, FormError, Modal, PageHeader, Search, Tabs, useFormRunner } from '@/components/ui';
 import { Icon } from '@/components/icons';
 import { can, upsertCatalog } from '@/lib/commands';
 import { fold, money, moneyInput, parseMoney } from '@/lib/format';
+import { serviceCategories, serviceDetails, servicePrice } from '@/lib/service-catalog';
 import type { CatalogItem, LineKind } from '@/lib/types';
 
 export default function CatalogPage() {
   const { state, actor, run } = useApp();
+  const [tab, setTab] = useState<'services' | 'items'>('services');
   const [q, setQ] = useState('');
   const [kind, setKind] = useState<'' | LineKind>('');
   const [edit, setEdit] = useState<null | { item?: CatalogItem }>(null);
@@ -16,9 +18,42 @@ export default function CatalogPage() {
   const writable = can(actor, 'catalog.write');
   const rows = state.catalog.filter(c => (!kind || c.kind === kind) && (!q || fold(c.code + ' ' + c.name).includes(fold(q))));
 
+  const services = state.settings.services.filter(service => !q || fold(service.name + ' ' + (serviceDetails(service)?.category ?? '')).includes(fold(q)));
+
   return <>
-    <PageHeader title="Parça ve işçilik fiyat listesi" sub={`Teklif kalemlerinde kullanılan liste fiyatları (KDV hariç). Kapsamlı stok/depo takibi bu sürümün kapsamı dışındadır.${writable ? '' : ' Fiyatları yalnız yönetici değiştirebilir.'}`}
-      actions={writable && <Button variant="primary" icon="plus" onClick={() => setEdit({})}>Yeni kalem</Button>} />
+    <PageHeader title="Hizmetler ve fiyatlar" sub="Araç ve parça seçimine göre değişebilen tahmini liste fiyatları. Kesin tutar, kontrol sonrası teklif edilir."
+      actions={tab === 'items' && writable && <Button variant="primary" icon="plus" onClick={() => setEdit({})}>Yeni kalem</Button>} />
+    <Tabs value={tab} onChange={value => { setTab(value); setQ('') }} items={[
+      ['services', 'Hizmetler', state.settings.services.length], ['items', 'Parça ve işçilik', state.catalog.length],
+    ]} />
+    {tab === 'services' ? <>
+      <div className="toolbar"><Search value={q} onChange={setQ} placeholder="Hizmet veya kategori ara" /></div>
+      <div style={{ display: 'grid', gap: 24 }}>
+        {[...serviceCategories, 'Diğer'].map(category => {
+          const group = services.filter(service => (serviceDetails(service)?.category ?? 'Diğer') === category);
+          if (!group.length) return null;
+          return <Card key={category} title={category}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 360px), 1fr))', gap: 24 }}>
+              {group.map(service => {
+                const details = serviceDetails(service);
+                const price = servicePrice(service, state.catalog, state.settings.vatRate);
+                return <article key={service.id} style={{ padding: 20, border: '1px solid var(--border, #d5d9df)', borderRadius: 12, fontSize: 16, lineHeight: 1.6, minWidth: 0 }}>
+                  <h3 style={{ fontSize: 20, margin: '0 0 8px' }}>{service.name}</h3>
+                  <strong>{service.duration} dk</strong>
+                  {details && <p style={{ margin: '8px 0' }}>{details.description}</p>}
+                  <p style={{ margin: '12px 0', overflowWrap: 'anywhere' }}><strong>Dahil: </strong>{price.items.map(c => c?.name ?? 'Eksik veya pasif kalem').join(' · ') || 'Kalem tanımlanmamış'}</p>
+                  {price.complete ? <div style={{ paddingTop: 12, borderTop: '1px solid var(--border, #d5d9df)' }}>
+                    <div>Tahmini toplam: <strong>{money(price.net)}</strong> <span>KDV hariç</span></div>
+                    <div style={{ fontSize: 20 }}><strong>{money(price.gross)}</strong> <span style={{ fontSize: 16 }}>KDV dahil (%{state.settings.vatRate})</span></div>
+                  </div> : <p className="muted">Fiyat için kalemlerin tamamlanması gerekiyor.</p>}
+                </article>;
+              })}
+            </div>
+          </Card>;
+        })}
+        {!services.length && <Empty title="Hizmet bulunamadı" />}
+      </div>
+    </> : <>
     <div className="toolbar">
       <div className="seg">{([['', 'Tümü'], ['Parça', 'Parça'], ['İşçilik', 'İşçilik']] as const).map(([k, l]) => <button key={k} className={kind === k ? 'active' : ''} onClick={() => setKind(k)}>{l}</button>)}</div>
       <div className="toolbar-end"><Search value={q} onChange={setQ} placeholder="Kod veya ad ara" /></div>
@@ -31,6 +66,7 @@ export default function CatalogPage() {
         {writable && <td className="actions"><button className="icon-btn" aria-label="Düzenle" onClick={() => setEdit({ item: c })}><Icon name="edit" size={14} /></button></td>}
       </tr>)}</tbody>
     </table></div> : <Empty icon="package" title="Kayıt yok" />}</Card>
+    </>}
     {edit && <Modal open title={edit.item ? 'Kalemi düzenle' : 'Yeni kalem'} onClose={() => setEdit(null)} width={520}>
       <form className="form" onSubmit={e => {
         e.preventDefault(); const f = new FormData(e.currentTarget);

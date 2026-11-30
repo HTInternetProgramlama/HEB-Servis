@@ -29,7 +29,12 @@ export interface Company {
   name: string; branch: string; address: string; phone: string; email: string; taxOffice: string; taxNo: string;
 }
 
+export type MotivationMetric = 'onTime' | 'findings' | 'photoRate' | 'deliveries';
+export interface DevelopmentGoal { metric: MotivationMetric; target: number; deadline: string; createdAt: string }
+export interface Motivation { goals: Record<string, DevelopmentGoal[]>; team?: { month: string; target: number; reward: string } }
+export interface Recognition { id: string; kind: 'customer' | 'peer'; technicianId: string; fromUser?: string; fromCustomer?: string; jobId?: string; message: string; at: string }
 export interface Settings {
+  motivation?: Motivation;
   company: Company;
   workStart: string; workEnd: string; breakStart: string; breakEnd: string;
   workDays: number[]; // 1 = Pazartesi … 7 = Pazar
@@ -53,6 +58,7 @@ export type Fuel = 'Benzin' | 'Dizel' | 'Hibrit' | 'Elektrik' | 'LPG';
 export type Transmission = 'Manuel' | 'Otomatik';
 
 export interface Vehicle {
+  warrantyUntil?: string; warrantyKm?: number;
   id: string; customerId: string; plate: string; brand: string; model: string; year: number; km: number;
   vin: string; fuel: Fuel; transmission: Transmission; color: string; createdAt: string;
   nextServiceDate?: string; nextServiceKm?: number;
@@ -146,6 +152,9 @@ export interface ReminderLog { id: string; vehicleId: string; result: ReminderRe
 export interface AuditEntry { id: string; at: string; by: string; role: Role; action: string; ref?: string }
 
 export interface State {
+  recognitions?: Recognition[];
+  motivationView?: import('./motivation').MotivationView;
+  jobTechnicianNames?: Record<string, string>;
   technicianPerformance?: import('./technician-performance').TechnicianOverview;
   version: 3;
   seq: { customer: number; appointment: number; job: number };

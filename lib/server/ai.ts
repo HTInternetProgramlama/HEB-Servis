@@ -8,7 +8,7 @@ import { amountDue, approvedEstimate, balance, can, estimateTotals, latestEstima
 import { plateText, today } from '../format';
 import { generateTechnicalDraft, type Suggestion, type TechnicalInput } from '../advisor';
 import { maskPersonal } from '../privacy';
-import { isHex, normalizeBranding, parseThemeRequest, type Branding } from '../branding';
+import { isHex, navPages, normalizeBranding, parseThemeRequest, type Branding, type NavHref } from '../branding';
 import { deliveryInfo, isUrgent } from '../delivery';
 import { allowedRoute, guideContext, siteMap } from '../assistant';
 import type { Actor } from '../types';
@@ -358,8 +358,20 @@ const ThemeOut = z.object({
   buttons: z.enum(['köşeli', 'standart', 'hap']).describe('Düğme köşesi'), buttonFill: z.enum(['dolu', 'çerçeve', 'yumuşak']).describe('Birincil düğme stili'),
   density: z.enum(['sıkı', 'normal', 'ferah']).describe('Boşluklar'), cards: z.enum(['gölgeli', 'çizgili', 'düz']),
   menu: z.enum(['geniş', 'dar']).describe('dar: yalnız simgeli yan menü'), fontScale: z.enum(['küçük', 'normal', 'büyük']),
-  note: z.string().describe('Yaptığın değişiklik ve tasarım yorumun, 1-3 cümle, sohbet dili.'),
+  hiddenNav: z.array(z.enum(navPages.map(p => p.href) as [NavHref, ...NavHref[]])).describe('Yan menüde GİZLENECEK sayfaların tam listesi; değiştirmek istenmiyorsa şu anki listeyi aynen ver.'),
+  note: z.string().describe('Gerçekten yaptığın değişiklik ve kısa tasarım yorumun, 1-3 cümle, sohbet dili. Değer değiştirmediysen "yaptım" deme.'),
+  unsupported: z.string().describe('İsteğin bu ayarlarla YAPILAMAYAN kısmı ve yerine önerdiğin şey, tek cümle. Hepsi yapılabildiyse boş bırak.'),
 });
+/** Görünüm asistanının sınırları; modele ve kullanıcıya aynı liste söylenir. */
+const THEME_CAN = 'vurgu rengi, açık/koyu tema, köşe yuvarlaklığı, yan menü rengi ve genişliği, yan menüde hangi sayfaların görüneceği (gizle/göster), yazı tipi ve boyutu, düğme biçimi, kart görünümü, boşluk yoğunluğu';
+const THEME_CANNOT = 'sayfa silmek veya yeni sayfa/özellik eklemek, menü sırasını ya da sayfa adlarını değiştirmek, sayfa içi yerleşimi, metinleri, logoyu çizmek, kullanıcı yetkilerini değiştirmek';
+const branded = (b: Branding) => ({ ...b, hiddenNav: b.hiddenNav ?? [] });
+const themeLabels: Record<string, string> = { accent: 'renk', mode: 'tema', radius: 'köşeler', sidebar: 'menü rengi', font: 'yazı tipi', buttons: 'düğme köşesi', buttonFill: 'düğme stili', density: 'yoğunluk', cards: 'kartlar', menu: 'menü genişliği', fontScale: 'yazı boyutu', hiddenNav: 'menüdeki sayfalar' };
+/** Değişikliği modelin sözüne göre değil, gerçek farka göre raporlar. */
+export function themeDiff(before: Branding, patch: Partial<Branding>) {
+  const a = branded(before), b = branded(normalizeBranding({ ...before, ...patch }));
+  return (Object.keys(themeLabels) as (keyof Branding)[]).filter(k => JSON.stringify(a[k]) !== JSON.stringify(b[k])).map(k => themeLabels[k]);
+}
 async function theme(actor: Actor, text: unknown, history?: unknown, current?: unknown) {
   if (!can(actor, 'settings.write')) return fail(403, 'Görünüm ayarlarını yalnız yönetici değiştirebilir.');
   if (typeof text !== 'string' || text.trim().length < 3 || text.length > 300) return fail(400, 'Görünümü 3-300 karakterle tarif edin.');
@@ -368,16 +380,23 @@ async function theme(actor: Actor, text: unknown, history?: unknown, current?: u
   const understood = local.understood.length ? `Anlaşılan: ${local.understood.join(', ')}.` : '';
   // Bilinen kelimelerle anlatılmış kısa tarif: modele gitmeden uygulanır.
   const chatting = Array.isArray(history) && history.length > 0;
-  if (local.understood.length && (words <= 8 || local.understood.length >= 2) && !(chatting && /\?|ne dersin|yorum|sence|nasıl/i.test(text)))
+  // Menüden sayfa çıkarma/ekleme gibi istekler yerel kurallarla çözülmez; modele gider (yapılamıyorsa dürüstçe söyler).
+  const pagesAsked = /(sayfa|sekme|öğe|bölüm|sadeleş|kaldır|gizle|çıkar|sil|ekle|azalt)/i.test(text);
+  if (local.understood.length && !pagesAsked && (words <= 8 || local.understood.length >= 2) && !(chatting && /\?|ne dersin|yorum|sence|nasıl/i.test(text)))
     return { patch: local.patch, note: understood, engine: 'Yerel kural (ücretsiz)', ai: false };
   const none = (notice: string) => ({ patch: local.patch, note: understood || 'Tarif anlaşılamadı; renk adı (ör. lacivert), "koyu tema", "yuvarlak köşe" gibi ifadeler deneyin.', engine: 'Yerel kural', ai: false, notice });
   if (await featureToday('theme') >= THEME_DAILY) return none(`Görünüm asistanının günlük model kotası (${THEME_DAILY}) doldu; yerel kurallar kullanıldı.`);
-  const now = JSON.stringify(normalizeBranding((current ?? {}) as Partial<Branding>), (k, v) => k === 'logo' ? undefined : v);
-  const out = await callModel(actor, 'theme', `Bir oto servis yazılımının arayüz tasarımcısısın. Kullanıcının isteğine göre görünüm değerlerini seç; istenmeyen değerleri şu anki hâlinde bırak. note alanında yaptığın değişikliği ve tasarım yorumunu 1-3 cümleyle anlat. ${CHAT_STYLE}`, `Şu anki görünüm: ${now}\n${conversation(history, [])}Yeni mesaj: «${text.slice(0, 300)}»`, ThemeOut, 260);
+  const base = normalizeBranding((current ?? {}) as Partial<Branding>);
+  const now = JSON.stringify(branded(base), (k, v) => k === 'logo' ? undefined : v);
+  const pages = navPages.map(p => `${p.href}=${p.label}`).join(', ');
+  const out = await callModel(actor, 'theme', `Bir oto servis yazılımının arayüz tasarımcısısın. YALNIZ şunları değiştirebilirsin: ${THEME_CAN}. Şunları YAPAMAZSIN: ${THEME_CANNOT}. İstek bunlardan birini içeriyorsa unsupported alanında dürüstçe söyle ve yapabileceğin en yakın şeyi öner (ör. "menüyü sadeleştir" → az kullanılan sayfaları hiddenNav ile gizle; Genel bakış ve Ayarlar gizlenemez). İstenmeyen değerleri şu anki hâlinde bırak. Gerçekte değiştirmediğin bir şeyi yaptım deme. Menü sayfaları (adres=ad): ${pages}. ${CHAT_STYLE}`, `Şu anki görünüm: ${now}\n${conversation(history, [])}Yeni mesaj: «${text.slice(0, 300)}»`, ThemeOut, 360);
   if (!out.ok) return none(out.notice.replace('şablon/kural motoru', 'yerel kurallar'));
   const d = out.data;
-  const patch = { ...(isHex(d.accent) ? { accent: d.accent.toLowerCase() } : {}), mode: d.mode, radius: d.radius, sidebar: d.sidebar, font: d.font, buttons: d.buttons, buttonFill: d.buttonFill, density: d.density, cards: d.cards, menu: d.menu, fontScale: d.fontScale, ...local.patch };
-  return { patch, note: d.note.slice(0, 200), engine: out.engine, ai: true };
+  const patch: Partial<Branding> = { ...(isHex(d.accent) ? { accent: d.accent.toLowerCase() } : {}), mode: d.mode, radius: d.radius, sidebar: d.sidebar, font: d.font, buttons: d.buttons, buttonFill: d.buttonFill, density: d.density, cards: d.cards, menu: d.menu, fontScale: d.fontScale, hiddenNav: d.hiddenNav, ...local.patch };
+  const changed = themeDiff(base, patch);
+  const cannot = d.unsupported.trim().slice(0, 220);
+  return { patch, note: d.note.slice(0, 220), changed, unsupported: cannot || undefined,
+    ...(changed.length ? {} : { notice: cannot ? 'Görünümde değişiklik yapılmadı.' : 'Model bir değer değiştirmedi; görünüm aynı kaldı.' }), engine: out.engine, ai: true };
 }
 
 /* ───────── 5) Site asistanı (sohbet balonu) ─────────

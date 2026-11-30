@@ -5,7 +5,7 @@ import { fail } from './errors';
 import { normalizeBranding } from '../branding';
 
 // These tables are the persistence model. No application-state JSON column exists.
-const tables = ['settings', 'resources', 'catalog_items', 'service_types', 'customers', 'profiles', 'vehicles', 'service_type_items', 'appointments', 'jobs', 'job_status_events', 'inspections', 'estimates', 'estimate_lines', 'payments', 'customer_notes', 'customer_note_revisions', 'visit_evaluations', 'stock_items', 'stock_movements', 'technician_awards', 'reminder_logs', 'audit_log'] as const;
+const tables = ['settings', 'resources', 'catalog_items', 'service_types', 'customers', 'profiles', 'vehicles', 'service_type_items', 'appointments', 'jobs', 'job_status_events', 'inspections', 'estimates', 'estimate_lines', 'payments', 'customer_notes', 'customer_note_revisions', 'visit_evaluations', 'stock_items', 'stock_movements', 'technician_awards', 'reminder_logs', 'recognitions', 'audit_log'] as const;
 type Table = typeof tables[number];
 // pg's JSON result is decoded and checked against the schema by PostgreSQL.
 type Row = Record<string, any>;
@@ -30,7 +30,7 @@ export function flattenState(state: State): Rows {
   };
   const who = (name: string | undefined) => state.users.find(u => u.name === name)?.id ?? null;
   const s = state.settings;
-  put('settings', { id: 1, company: s.company, work_start: s.workStart, work_end: s.workEnd, break_start: s.breakStart, break_end: s.breakEnd, work_days: s.workDays, vat_rate: s.vatRate, service_interval_km: s.serviceIntervalKm, service_interval_months: s.serviceIntervalMonths, branding: s.branding ?? {} });
+  put('settings', { id: 1, company: s.company, work_start: s.workStart, work_end: s.workEnd, break_start: s.breakStart, break_end: s.breakEnd, work_days: s.workDays, vat_rate: s.vatRate, service_interval_km: s.serviceIntervalKm, service_interval_months: s.serviceIntervalMonths, branding: s.branding ?? {}, motivation: s.motivation ?? { goals: {} } });
   s.resources.forEach(r => put('resources', { id: r.id, name: r.name, kind: r.kind, active: r.active }));
   state.catalog.forEach(c => put('catalog_items', { id: c.id, kind: c.kind, code: c.code, name: c.name, unit: c.unit, unit_price: c.unitPrice, active: c.active }));
   s.services.forEach(v => {
@@ -39,7 +39,7 @@ export function flattenState(state: State): Rows {
   });
   state.customers.forEach(c => put('customers', { id: c.id, no: c.no, kind: c.kind, name: c.name, phone: c.phone, email: c.email, address: c.address, tax_no: c.taxNo, preference: c.preference, consent: c.consent, created_at: c.createdAt }));
   state.users.forEach(u => put('profiles', { id: u.id, name: u.name, email: u.email, phone: u.phone, role: u.role, customer_id: u.role === 'customer' ? u.customerId : null, active: u.active }));
-  state.vehicles.forEach(v => put('vehicles', { id: v.id, customer_id: v.customerId, plate: v.plate, brand: v.brand, model: v.model, year: v.year, km: v.km, vin: v.vin || null, fuel: v.fuel, transmission: v.transmission, color: v.color, next_service_date: v.nextServiceDate || null, next_service_km: v.nextServiceKm || null, created_at: v.createdAt }));
+  state.vehicles.forEach(v => put('vehicles', { id: v.id, customer_id: v.customerId, plate: v.plate, brand: v.brand, model: v.model, year: v.year, km: v.km, vin: v.vin || null, fuel: v.fuel, transmission: v.transmission, color: v.color, warranty_until: v.warrantyUntil ?? null, warranty_km: v.warrantyKm ?? null, next_service_date: v.nextServiceDate || null, next_service_km: v.nextServiceKm || null, created_at: v.createdAt }));
   state.appointments.forEach(a => {
     const starts = new Date(`${a.date}T${a.time}:00+03:00`);
     put('appointments', { id: a.id, no: a.no, customer_id: a.customerId, vehicle_id: a.vehicleId, service_type_id: a.serviceId, resource_id: a.resourceId, starts_at: starts.toISOString(), ends_at: new Date(starts.getTime() + a.duration * 60000).toISOString(), status: a.status, note: a.note, source: a.source, created_at: a.createdAt, created_by: who(a.createdBy), created_by_name: a.createdBy });
@@ -63,6 +63,7 @@ export function flattenState(state: State): Rows {
   (state.stockMovements ?? []).forEach(m => put('stock_movements', { id: m.id, item_id: m.itemId, kind: m.kind, quantity: m.quantity, reason: m.reason, job_id: m.jobId || null, at: m.at, by: who(m.by), by_name: m.by }));
   (state.technicianAwards ?? []).forEach(a => put('technician_awards', { id: a.id, technician_id: a.technicianId, badge: a.badge, title: a.title, reason: a.reason, reward: a.reward, job_id: a.jobId || null, at: a.at, by: who(a.by), by_name: a.by }));
   state.reminders.forEach(r => put('reminder_logs', { id: r.id, vehicle_id: r.vehicleId, result: r.result, note: r.note, at: r.at, by: who(r.by), by_name: r.by }));
+  (state.recognitions ?? []).forEach(r => put('recognitions', { id: r.id, kind: r.kind, technician_id: r.technicianId, from_user: r.fromUser ?? null, from_customer: r.fromCustomer ?? null, job_id: r.jobId ?? null, message: r.message, at: r.at }));
   state.audit.forEach(a => put('audit_log', { id: a.id, at: a.at, by: who(a.by), by_name: a.by, role: a.role, action: a.action, ref: a.ref || null }));
   return result;
 }
@@ -77,15 +78,16 @@ export async function readRelationalState(client: Pick<PoolClient, "query">, opt
   const co = d.control; const s = d.settings[0];
   if (!s || !co) return fail(503, 'Veritabanı ilk kurulumu gerekiyor. Kurulum komutunu çalıştırın.');
   const state: State = {
+    recognitions: (d.recognitions ?? []).map(r => ({ id: r.id, kind: r.kind, technicianId: r.technician_id, ...(r.from_user ? { fromUser: r.from_user } : {}), ...(r.from_customer ? { fromCustomer: r.from_customer } : {}), ...(r.job_id ? { jobId: r.job_id } : {}), message: r.message, at: iso(r.at)! })),
     version: 3, seq: { customer: co.seq_customer, appointment: co.seq_appointment, job: co.seq_job },
-    settings: { company: s.company, workStart: time(s.work_start), workEnd: time(s.work_end), breakStart: time(s.break_start), breakEnd: time(s.break_end), workDays: s.work_days, vatRate: s.vat_rate, serviceIntervalKm: s.service_interval_km, serviceIntervalMonths: s.service_interval_months,
+    settings: { motivation: s.motivation ?? undefined, company: s.company, workStart: time(s.work_start), workEnd: time(s.work_end), breakStart: time(s.break_start), breakEnd: time(s.break_end), workDays: s.work_days, vatRate: s.vat_rate, serviceIntervalKm: s.service_interval_km, serviceIntervalMonths: s.service_interval_months,
       ...(s.branding && Object.keys(s.branding).length ? { branding: normalizeBranding(s.branding) } : {}),
       resources: d.resources.map(r => ({ id: r.id, name: r.name, kind: r.kind, active: r.active })),
       services: d.service_types.map(r => ({ id: r.id, name: r.name, duration: r.duration_min, catalogIds: d.service_type_items.filter(i => i.service_type_id === r.id).map(i => i.catalog_item_id) })),
     },
     users: d.profiles.map(r => ({ id: r.id, name: r.name, email: r.email, phone: empty(r.phone), role: r.role, customerId: r.customer_id ?? undefined, active: r.active })),
     customers: d.customers.map(r => ({ id: r.id, no: r.no, kind: r.kind, name: r.name, phone: r.phone, email: empty(r.email), address: empty(r.address), taxNo: empty(r.tax_no), preference: r.preference, consent: r.consent, createdAt: iso(r.created_at)! })),
-    vehicles: d.vehicles.map(r => ({ id: r.id, customerId: r.customer_id, plate: r.plate, brand: r.brand, model: r.model, year: r.year, km: r.km, vin: empty(r.vin), fuel: r.fuel, transmission: r.transmission, color: empty(r.color), nextServiceDate: r.next_service_date ?? undefined, nextServiceKm: r.next_service_km ?? undefined, createdAt: iso(r.created_at)! })),
+    vehicles: d.vehicles.map(r => ({ id: r.id, customerId: r.customer_id, plate: r.plate, brand: r.brand, model: r.model, year: r.year, km: r.km, vin: empty(r.vin), fuel: r.fuel, transmission: r.transmission, color: empty(r.color), ...(r.warranty_until ? { warrantyUntil: r.warranty_until } : {}), ...(r.warranty_km != null ? { warrantyKm: r.warranty_km } : {}), nextServiceDate: r.next_service_date ?? undefined, nextServiceKm: r.next_service_km ?? undefined, createdAt: iso(r.created_at)! })),
     appointments: d.appointments.map(r => {
       const date = new Date(r.starts_at); const tr = new Date(date.getTime() + 3 * 3600000).toISOString();
       return { id: r.id, no: r.no, customerId: r.customer_id, vehicleId: r.vehicle_id, serviceId: r.service_type_id, resourceId: r.resource_id, date: tr.slice(0, 10), time: tr.slice(11, 16), duration: (new Date(r.ends_at).getTime() - date.getTime()) / 60000, status: r.status, note: empty(r.note), source: r.source, createdAt: iso(r.created_at)!, createdBy: r.created_by_name };
@@ -113,7 +115,7 @@ export async function readRelationalState(client: Pick<PoolClient, "query">, opt
 
 async function upsert(client: PoolClient, table: Table, row: Row) {
   const keys = Object.keys(row); const primary = table === 'service_type_items' ? ['service_type_id', 'catalog_item_id'] : ['id'];
-  const values = keys.map(k => ['company', 'damages', 'branding'].includes(k) ? JSON.stringify(row[k]) : row[k]);
+  const values = keys.map(k => ['company', 'damages', 'branding', 'motivation'].includes(k) ? JSON.stringify(row[k]) : row[k]);
   await client.query(`insert into ${table} (${keys.map(k => `"${k}"`).join(',')}) values (${keys.map((_, i) => `$${i + 1}`).join(',')}) on conflict (${primary.join(',')}) do update set ${keys.filter(k => !primary.includes(k)).map(k => `"${k}"=excluded."${k}"`).join(',')}`, values);
 }
 export async function writeRelationalState(client: PoolClient, before: State | null, next: State) {

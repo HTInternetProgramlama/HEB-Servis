@@ -21,7 +21,7 @@ export default function PaymentsPage() {
   const open = state.jobs.filter(j => j.status !== 'İptal' && balance(j) > 0).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 
   return <>
-    <PageHeader title="Tahsilat" sub="İşlem tutarı ve tahsilat ayrı izlenir. Bu ekran kayıt tutar; çevrim içi ödeme almaz." />
+    <PageHeader title="Tahsilat" sub="Alınan ödemeler ve kalan bakiyeler" />
     <div className="toolbar">
       <label className="inline-field">Başlangıç<input type="date" value={from} max={to} onChange={e => e.target.value && setFrom(e.target.value)} /></label>
       <label className="inline-field">Bitiş<input type="date" value={to} min={from} onChange={e => e.target.value && setTo(e.target.value)} /></label>

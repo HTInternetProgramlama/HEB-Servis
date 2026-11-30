@@ -41,3 +41,11 @@
  .tech-parts > div { grid-template-columns: 85px minmax(20px, 1fr) 60px; gap: 6px }
  .tech-toolbar .seg button { padding-inline: 9px }
 }
+
+.motivation-block { display: grid; gap: 10px; border-top: 1px solid var(--line); padding-top: 14px; margin-top: 14px; min-width: 0 }
+.motivation-block p { overflow-wrap: anywhere }
+.motivation-notes { list-style: none; padding: 0; margin: 0 }
+.motivation-notes li { border-bottom: 1px solid var(--line); padding: 8px 0 }
+.motivation-notes small { color: var(--muted) }
+.motivation-goal { min-width: 0; display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line) }
+.motivation-goal input, .motivation-goal select { width: 100%; min-width: 0 }

@@ -86,11 +86,14 @@ export function enrichFleet(before: State, clock = new Date()): State {
     }
   }
   // Two appointments per future day, using the same validators and clash detection as the UI.
+  const maxSlot = Math.max(minutes(s.settings.breakStart) - minutes(s.settings.workStart), minutes(s.settings.workEnd) - minutes(s.settings.breakEnd));
+  const appointmentServices = services.filter(service => service.duration <= maxSlot);
+  assert.ok(appointmentServices.length, 'Mesai aralığına sığan hizmet gerekli.');
   for (let i = 0; i < 28; i++) {
     const appointmentId = id(`appointment:${i}`);
     if (s.appointments.some(a => a.id === appointmentId)) continue;
     const vehicle = s.vehicles.find(v => v.id === id(`vehicle:${14 + i}`))!;
-    const service = services[i % services.length];
+    const service = appointmentServices[i % appointmentServices.length];
     let added = false;
     for (let d = 1 + Math.floor(i / 2); d <= 14 && !added; d++) {
       const date = addDays(day, d);

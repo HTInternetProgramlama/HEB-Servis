@@ -7,6 +7,8 @@ import { AUDIT_WINDOW } from './repository';
 import { appendOnlyCommands, commandTargets, fingerprint, overwriteCommands } from '../entity-guard';
 import type { Actor, State, User } from '../types';
 import { validCommand } from './validation';
+import { motivationView } from '../motivation';
+import { maskPersonal } from '../privacy';
 import { technicianOverview } from '../technician-performance';
 import { normalizeBranding } from '../branding';
 import { ApiError, fail } from './errors';
@@ -51,8 +53,12 @@ export function visibleState(s: State, a: Actor): State {
   }));
   const customerIds = new Set(jobs.map(j => j.customerId));
   const vehicleIds = new Set(jobs.map(j => j.vehicleId));
-  return { ...s, technicianPerformance: a.role === 'technician' ? technicianOverview(s, a.userId) : undefined, seq: { customer: 0, appointment: 0, job: 0 },
-    settings: { ...s.settings, company: { ...s.settings.company, taxNo: '', taxOffice: '' } },
+  return { ...s,
+    recognitions: (s.recognitions ?? []).filter(r => a.role === 'customer' ? r.kind === 'customer' && r.fromCustomer === a.customerId : r.technicianId === a.userId).map(r => a.role === 'customer' ? r : { ...r, fromCustomer: undefined, fromUser: undefined, jobId: undefined, message: maskPersonal(r.message, s.customers.map(c => c.name)) }),
+    jobTechnicianNames: a.role === 'customer' ? Object.fromEntries(jobs.map(j => [j.id, s.users.find(u => u.id === s.jobs.find(full => full.id === j.id)?.technicianId)?.name.split(/\s+/)[0] ?? 'Teknisyen'])) : undefined,
+    motivationView: a.role === 'technician' ? motivationView(s, a.userId) : { team: motivationView(s).team, ownGoals: [], counts: {}, specialties: {} },
+    technicianPerformance: a.role === 'technician' ? technicianOverview(s, a.userId) : undefined, seq: { customer: 0, appointment: 0, job: 0 },
+    settings: { ...s.settings, motivation: a.role === 'technician' ? { goals: { [a.userId]: s.settings.motivation?.goals[a.userId] ?? [] } } : undefined, company: { ...s.settings.company, taxNo: '', taxOffice: '' } },
     users: s.users.filter(u => u.id === a.userId),
     customers: s.customers.filter(c => a.role === 'customer' ? c.id === a.customerId : customerIds.has(c.id)).map(c => a.role === 'technician' ? { ...c, phone: '', email: '', address: '', taxNo: '' } : c),
     vehicles: s.vehicles.filter(v => a.role === 'customer' ? v.customerId === a.customerId : vehicleIds.has(v.id)),

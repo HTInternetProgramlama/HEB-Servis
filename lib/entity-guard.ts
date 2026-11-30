@@ -17,9 +17,9 @@ const jobCommands = new Set<Command['name']>(['moveJob', 'reassignJob', 'addInsp
 const appointmentCommands = new Set<Command['name']>(['confirmAppointment', 'rescheduleAppointment', 'setAppointmentStatus']);
 
 /** Yalnız yeni kayıt ekleyen, mevcut bir kaydın durumuna dayanmayan komutlar. Eklenen kayıt iş kurallarından güncel veride geçer. */
-export const appendOnlyCommands = new Set<Command['name']>(['addCustomer', 'addVehicle', 'requestAppointment', 'addNote', 'evaluateVisit', 'evaluateCustomer', 'logReminder', 'recordStockMovement', 'awardTechnician']);
+export const appendOnlyCommands = new Set<Command['name']>(['registerCustomerWithVehicle', 'thankTechnician', 'recognizePeer', 'addCustomer', 'addVehicle', 'requestAppointment', 'addNote', 'evaluateVisit', 'evaluateCustomer', 'logReminder', 'recordStockMovement', 'awardTechnician']);
 /** Bir kaydın tamamını istemcinin gördüğü haliyle üzerine yazan komutlar: global revizyon birebir tutmalı. */
-export const overwriteCommands = new Set<Command['name']>(['updateCustomer', 'updateVehicle', 'editNote', 'upsertCatalog', 'updateSettings', 'upsertUser', 'upsertStockItem']);
+export const overwriteCommands = new Set<Command['name']>(['setTechnicianGoals', 'setTeamGoal', 'updateCustomer', 'updateVehicle', 'editNote', 'upsertCatalog', 'updateSettings', 'upsertUser', 'upsertStockItem']);
 
 export function commandTargets(c: Command): Target[] {
   if (jobCommands.has(c.name)) return target('job', c.args[0]);

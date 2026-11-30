@@ -1,4 +1,5 @@
 'use client';
+import { TeamMotivation } from '@/components/motivation';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useApp } from '@/components/store';
@@ -53,6 +54,7 @@ export default function PortalHome() {
   ];
 
   return <div className={styles.dashboard}>
+    <TeamMotivation />
     <section className={styles.hero} aria-labelledby="portal-title">
       <div className={styles.heroCopy}>
         <span className={styles.eyebrow}>SİZE ÖZEL SERVİS ALANI</span>

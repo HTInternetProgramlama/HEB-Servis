@@ -47,7 +47,7 @@ export default function AiPage() {
   }, [actor.role]);
 
   return <>
-    <PageHeader title="Yapay zekâ asistanı" sub="Taslak üretir; son karar personelindir. Müşteri adı, telefonu ve iç notlar modele gönderilmez." />
+    <PageHeader title="Yapay zekâ asistanı" sub="Taslak hazırlar; son karar sizindir. Kişisel bilgiler gönderilmez." />
     <section className="ai-status" aria-label="Yapay zekâ durumu">
       <span className={'ai-state ' + (status?.configured ? 'on' : 'off')}><i />{status ? status.configured ? `${status.provider} · ${status.model}` : 'Kural ve şablon motoru' : 'Kontrol ediliyor…'}</span>
       {status?.configured && <span className="ai-quota">Bugün <b>{status.usedToday} / {status.limit}</b> çağrı<span className="quota"><i style={{ width: `${Math.min(100, status.usedToday / status.limit * 100)}%` }} /></span></span>}

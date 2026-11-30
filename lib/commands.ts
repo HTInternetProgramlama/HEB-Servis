@@ -56,3 +56,10 @@ export const logReminder = wrap('logReminder');
 export const updateSettings = wrap('updateSettings');
 export const upsertUser = wrap('upsertUser');
 export const updateDelivery = wrap('updateDelivery');
+
+export const thankTechnician = wrap('thankTechnician');
+export const recognizePeer = wrap('recognizePeer');
+export const setTechnicianGoals = wrap('setTechnicianGoals');
+export const setTeamGoal = wrap('setTeamGoal');
+
+export const registerCustomerWithVehicle = wrap('registerCustomerWithVehicle');

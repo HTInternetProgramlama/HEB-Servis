@@ -15,6 +15,17 @@ export const menus = ['geniş', 'dar'] as const;
 export const fontScales = ['küçük', 'normal', 'büyük'] as const;
 export const appearanceOptions = { buttons: buttonStyles, buttonFill: fills, density: densities, cards: cardStyles, menu: menus, fontScale: fontScales };
 export type AppearanceKey = keyof typeof appearanceOptions;
+/** Yan menüden gizlenebilen sayfalar. Gizlemek yalnız görünümdür: yetkiler değişmez, sayfa adresle ve
+ *  komut paletinden açılabilir. Genel bakış ve Ayarlar gizlenemez (geri almak için gerekli). */
+export const navPages = [
+  { href: '/randevular', label: 'Randevu takvimi' }, { href: '/atolye', label: 'Atölye panosu' }, { href: '/is-emirleri', label: 'İş emirleri' },
+  { href: '/teklifler', label: 'Teklif onayları' }, { href: '/yapay-zeka', label: 'Yapay zekâ asistanı' }, { href: '/musteriler', label: 'Müşteriler' },
+  { href: '/araclar', label: 'Araçlar' }, { href: '/hatirlatmalar', label: 'Bakım hatırlatmaları' }, { href: '/tahsilat', label: 'Tahsilat' },
+  { href: '/raporlar', label: 'Raporlar' }, { href: '/katalog', label: 'Parça ve işçilik' }, { href: '/stok', label: 'Stok takibi' },
+  { href: '/teknisyen-rozetleri', label: 'Teknisyen başarıları' }, { href: '/gunluk', label: 'İşlem günlüğü' },
+] as const;
+export type NavHref = typeof navPages[number]['href'];
+export const navHrefs = navPages.map(p => p.href) as NavHref[];
 
 export interface Branding {
   buttons: typeof buttonStyles[number];
@@ -30,6 +41,7 @@ export interface Branding {
   font: FontChoice;
   brandName?: string;      // logonun yanındaki kısa ad; boşsa "HEB Servis"
   logo?: string;           // data:image/(png|jpeg|webp);base64,… (istemcide küçültülür)
+  hiddenNav?: NavHref[];   // yan menüde gösterilmeyen sayfalar (yalnız görünüm)
 }
 
 export const defaultBranding: Branding = { accent: '#d9480f', mode: 'system', radius: 'standart', sidebar: 'açık', font: 'modern', buttons: 'standart', buttonFill: 'dolu', density: 'normal', cards: 'çizgili', menu: 'geniş', fontScale: 'normal' };
@@ -68,6 +80,7 @@ export function normalizeBranding(b: Partial<Branding> | null | undefined): Bran
     font: fonts.includes(x.font as FontChoice) ? x.font! : defaultBranding.font,
     ...(typeof x.brandName === 'string' && x.brandName.trim() ? { brandName: x.brandName.trim().slice(0, 40) } : {}),
     ...(isLogo(x.logo) ? { logo: x.logo } : {}),
+    ...(Array.isArray(x.hiddenNav) && x.hiddenNav.some(h => navHrefs.includes(h)) ? { hiddenNav: navHrefs.filter(h => x.hiddenNav!.includes(h)) } : {}),
   };
 }
 
@@ -163,7 +176,7 @@ export function parseThemeRequest(text: string): ThemeSuggestion {
   const menu = /(menü|kenar|yan çubuk|sidebar)/.test(t);
   if (menu && /(koyu|siyah|karanlık|dark)\s*(menü|kenar|yan)|(menü|kenar)\w*\s*(koyu|siyah|karanlık)/.test(t)) { patch.sidebar = 'koyu'; understood.push('koyu menü'); }
   else if (menu && /(renkli|vurgu|marka renginde|kurumsal renk)/.test(t)) { patch.sidebar = 'vurgu'; understood.push('renkli menü'); }
-  else if (menu && /(açık|beyaz|sade)/.test(t)) { patch.sidebar = 'açık'; understood.push('açık menü'); }
+  else if (menu && /(açık|beyaz)\s*(renk|menü|kenar|yan)|(menü|kenar)\S*\s*(açık|beyaz)/.test(t)) { patch.sidebar = 'açık'; understood.push('açık menü'); }
   // "koyu menü", "koyu yeşil", "açık mavi" tema seçimi sayılmaz.
   const themeText = t.replace(/(koyu|siyah|karanlık|açık|beyaz)\s*(renkli\s*)?(menü|kenar|yan çubuk)|(menü|kenar)\S*\s*(koyu|siyah|karanlık|açık|beyaz)|(koyu|açık)\s*(mavi|yeşil|gri|kırmızı|mor|kahve\S*|turuncu|sarı|pembe)/g, '');
   if (/(koyu|karanlık|gece|dark)/.test(themeText)) { patch.mode = 'dark'; understood.push('koyu tema'); }

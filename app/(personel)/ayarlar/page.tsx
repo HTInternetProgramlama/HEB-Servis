@@ -31,7 +31,7 @@ export default function SettingsPage() {
   const svc = (i: number, p: Partial<ServiceType>) => setS({ ...s, services: s.services.map((r, j) => j === i ? { ...r, ...p } : r) });
 
   return <>
-    <PageHeader title="Ayarlar ve personel" sub="Firma bilgileri servis formunda kullanılır. Çalışma saatleri ve servis alanları randevu kontrolünü belirler."
+    <PageHeader title="Ayarlar ve personel" sub="Firma bilgileri, çalışma saatleri ve personel"
       actions={tab !== 'staff' && tab !== 'data' && <><Button disabled={!dirty} onClick={() => setS(state.settings)}>Geri al</Button><Button variant="primary" disabled={!dirty || busy} onClick={save}>Değişiklikleri kaydet</Button></>} />
     <Tabs value={tab} onChange={setTab} items={[['company', 'Firma'], ['appearance', 'Görünüm'], ['hours', 'Çalışma düzeni'], ['staff', 'Kullanıcılar', state.users.length], ['data', 'Veri']]} />
     <FormError error={error} />

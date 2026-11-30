@@ -10,11 +10,13 @@ import { Avatar } from './ui';
 import { Plate } from './vehicle-identity';
 import { DriftLoader } from './car-art';
 import { Logo } from './brand-logo';
+import { useBranding } from './brand-theme';
 export { Logo } from './brand-logo';
 import { can, dueReminders, roleLabel, type Permission } from '@/lib/rules';
 import { fmtLongDate, fold, normalizePlate, today } from '@/lib/format';
 
 interface NavItem { href: string; label: string; icon: IconName; perm?: Permission; badge?: number; tech?: boolean; hot?: boolean }
+interface Section { label: string; icon: IconName; pages: NavItem[] }
 
 export function Loading() {
   return <div className="boot"><Logo /><DriftLoader label="Atölye hazırlanıyor…" /></div>;
@@ -25,6 +27,7 @@ export function StaffShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const path = usePathname();
   const [menu, setMenu] = useState(false);
+  const branding = useBranding();
 
   useEffect(() => {
     if (!ready) return;
@@ -43,46 +46,57 @@ export function StaffShell({ children }: { children: React.ReactNode }) {
   }, [state]);
 
   if (!ready || !state || !actor || actor.role === 'customer') return <Loading />;
+  const active = (href: string) => href === '/' ? path === '/' : path.startsWith(href);
 
-  const groups: [string, NavItem[]][] = [
-    ['Operasyon', [
-      { href: '/', label: 'Genel bakış', icon: 'dashboard', tech: true },
+  // Menü 8 bölüm; benzer sayfalar bölüm içinde sekme olarak durur (sayfa adresleri değişmedi).
+  const sections: Section[] = [
+    { label: 'Genel bakış', icon: 'dashboard', pages: [{ href: '/', label: 'Genel bakış', icon: 'dashboard', tech: true }] },
+    { label: 'Randevular', icon: 'calendar', pages: [
       { href: '/randevular', label: 'Randevu takvimi', icon: 'calendar', perm: 'appointment.manage', badge: counts.requests, hot: true },
+      { href: '/hatirlatmalar', label: 'Bakım hatırlatmaları', icon: 'bell', perm: 'reminder.write', badge: counts.reminders },
+    ] },
+    { label: 'Atölye', icon: 'wrench', pages: [
       { href: '/atolye', label: 'Atölye panosu', icon: 'board', tech: true },
       { href: '/is-emirleri', label: 'İş emirleri', icon: 'wrench', tech: true },
       { href: '/teklifler', label: 'Teklif onayları', icon: 'receipt', perm: 'estimate.write', badge: counts.approvals, hot: true },
-      { href: '/yapay-zeka', label: 'Yapay zekâ asistanı', icon: 'chat', perm: 'inspection.write' },
-    ]],
-    ['Kayıtlar', [
+    ] },
+    { label: 'Müşteri ve araçlar', icon: 'users', pages: [
       { href: '/musteriler', label: 'Müşteriler', icon: 'users', perm: 'customer.write' },
       { href: '/araclar', label: 'Araçlar', icon: 'car', tech: true },
-      { href: '/hatirlatmalar', label: 'Bakım hatırlatmaları', icon: 'bell', perm: 'reminder.write', badge: counts.reminders },
-    ]],
-    ['Finans ve rapor', [
+    ] },
+    { label: 'Kasa ve raporlar', icon: 'wallet', pages: [
       { href: '/tahsilat', label: 'Tahsilat', icon: 'wallet', perm: 'payment.read' },
       { href: '/raporlar', label: 'Raporlar', icon: 'chart', perm: 'reports.read' },
-    ]],
-    ['Yönetim', [
-      { href: '/katalog', label: 'Parça ve işçilik', icon: 'package', perm: 'estimate.write' },
+    ] },
+    { label: 'Hizmet ve stok', icon: 'package', pages: [
+      { href: '/katalog', label: 'Hizmetler ve fiyatlar', icon: 'package', perm: 'estimate.write' },
       { href: '/stok', label: 'Stok takibi', icon: 'package', perm: 'estimate.write' },
-      { href: '/teknisyen-rozetleri', label: 'Teknisyen başarıları', icon: 'star', tech: true },
+    ] },
+    { label: 'Ekip', icon: 'star', pages: [{ href: '/teknisyen-rozetleri', label: 'Teknisyen başarıları', icon: 'star', tech: true }] },
+    { label: 'Ayarlar', icon: 'settings', pages: [
       { href: '/ayarlar', label: 'Ayarlar ve personel', icon: 'settings', perm: 'settings.write' },
+      { href: '/yapay-zeka', label: 'Yapay zekâ', icon: 'chat', perm: 'inspection.write' },
       { href: '/gunluk', label: 'İşlem günlüğü', icon: 'history', perm: 'audit.read' },
-    ]],
+    ] },
   ];
-  const visible = groups.map(([g, items]) => [g, items.filter(i => i.perm ? can(actor, i.perm) : i.tech)] as [string, NavItem[]]).filter(([, items]) => items.length);
-  const active = (href: string) => href === '/' ? path === '/' : path.startsWith(href);
+  const permitted = (i: NavItem) => i.perm ? can(actor, i.perm) : !!i.tech;
+  // Komut paletinde yetkili tüm sayfalar aranır (gizlenenler dahil).
+  const allowed = sections.map(x => [x.label, x.pages.filter(permitted)] as [string, NavItem[]]).filter(([, items]) => items.length);
+  // Firma görünümünde gizlenen sayfalar yalnız menüden çıkar; yetki aynı kalır. Açık sayfa ve bekleyen işi olan sayfa gösterilir.
+  const hidden = new Set<string>(branding.hiddenNav ?? []);
+  const shown = (i: NavItem) => !hidden.has(i.href) || active(i.href) || !!i.badge;
+  const visible = sections.map(x => ({ ...x, pages: x.pages.filter(permitted).filter(shown) })).filter(x => x.pages.length);
+  const current = visible.find(x => x.pages.some(p => active(p.href)));
 
   return <div className={'shell ' + (menu ? 'menu-open' : '')}>
     <aside className="sidebar">
       <div className="side-top"><Link href="/" aria-label="Genel bakış"><Logo /></Link></div>
       <div className="side-branch"><Icon name="building" size={15} /><div><strong>{state.settings.company.branch}</strong><small>{state.settings.company.address.split(',').at(-1)?.trim()}</small></div></div>
       <nav className="side-nav">
-        {visible.map(([g, items]) => <div key={g} className="side-group"><span className="side-label">{g}</span>
-          {items.map(i => <Link key={i.href} href={i.href} title={i.label} aria-label={i.label} className={'side-link ' + (active(i.href) ? 'active' : '')} aria-current={active(i.href) ? 'page' : undefined}>
-            <Icon name={i.icon} size={16} /><span>{i.label}</span>{!!i.badge && <em className={'side-badge ' + (i.hot ? 'hot' : '')}>{i.badge}</em>}
-          </Link>)}
-        </div>)}
+        {visible.map(x => { const on = x === current, badge = x.pages.reduce((n, p) => n + (p.badge ?? 0), 0), hot = x.pages.some(p => p.hot && p.badge);
+          return <Link key={x.label} href={x.pages[0].href} title={x.label} aria-label={x.label} className={'side-link ' + (on ? 'active' : '')} aria-current={on ? 'page' : undefined}>
+            <Icon name={x.icon} size={17} /><span>{x.label}</span>{!!badge && <em className={'side-badge ' + (hot ? 'hot' : '')}>{badge}</em>}
+          </Link> })}
       </nav>
       <div className="side-foot">
         <div className="side-user"><Avatar name={actor.name} size={30} /><div><strong>{actor.name}</strong><small>{roleLabel[actor.role]}</small></div>
@@ -93,14 +107,21 @@ export function StaffShell({ children }: { children: React.ReactNode }) {
     <div className="main">
       <header className="topbar">
         <button className="icon-btn menu-btn" onClick={() => setMenu(!menu)} aria-label="Menü" aria-expanded={menu}><Icon name="menu" size={18} /></button>
-        <CommandPalette groups={visible} />
+        <CommandPalette groups={allowed} />
         <div className="top-right">
           <span className="top-date">{fmtLongDate(today())}</span>
+          <EasyToggle />
           <ThemeToggle />
         </div>
       </header>
       {loadError && <div className="banner warn"><Icon name="alert" size={15} />{loadError}</div>}
-      <main className="content">{children}</main>
+      <main className="content">
+        {current && current.pages.length > 1 && <nav className="section-tabs" aria-label={current.label}>
+          {current.pages.map(p => <Link key={p.href} href={p.href} className={active(p.href) ? 'active' : ''} aria-current={active(p.href) ? 'page' : undefined}>
+            {p.label}{!!p.badge && <em className={'side-badge ' + (p.hot ? 'hot' : '')}>{p.badge}</em>}</Link>)}
+        </nav>}
+        {children}
+      </main>
     </div>
     <AssistantWidget />
   </div>;
@@ -112,6 +133,15 @@ function setTheme(next?: 'light' | 'dark') {
   const t = next ?? (document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
   document.documentElement.dataset.theme = t;
   try { localStorage.setItem('heb-theme', t) } catch { /* private mode */ }
+}
+
+/** Kolay görünüm: açıklama yazılarını gizler, yazıyı ve dokunma alanlarını büyütür. Bu cihaza özel. */
+function EasyToggle() {
+  const [on, setOn] = useState(false);
+  useEffect(() => setOn(document.documentElement.dataset.easy === '1'), []);
+  const toggle = () => { const next = !on; setOn(next); document.documentElement.dataset.easy = next ? '1' : '0'; try { localStorage.setItem('heb-easy', next ? '1' : '0') } catch { /* gizli mod */ } };
+  return <button type="button" className={'btn sm easy-toggle ' + (on ? 'active' : '')} onClick={toggle} aria-pressed={on} title="Açıklama yazılarını gizler, yazıları büyütür">
+    <span aria-hidden="true" className="easy-aa">Aa</span>{on ? 'Kolay görünüm açık' : 'Kolay görünüm'}</button>;
 }
 
 export function ThemeToggle() {

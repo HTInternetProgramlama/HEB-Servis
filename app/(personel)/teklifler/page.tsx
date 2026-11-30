@@ -28,7 +28,7 @@ export default function EstimatesPage() {
   </table></div>;
 
   return <>
-    <PageHeader title="Teklif onayları" sub="Müşteri kararı bekleyen ve hazırlanmakta olan teklifler. Karar her zaman güncel sürüm için kaydedilir." />
+    <PageHeader title="Teklif onayları" sub="Müşteri onayı bekleyen teklifler" />
     <Card title="Müşteri kararı bekleyen" sub={`${waiting.length} teklif · ${money(waiting.reduce((s, r) => s + estimateTotals(r.e).total, 0))}`} flush>{waiting.length ? <Table list={waiting} mode="wait" /> : <Empty icon="check" title="Bekleyen teklif yok" />}</Card>
     <Card title="Hazırlanan taslaklar" flush>{drafts.length ? <Table list={drafts} mode="draft" /> : <Empty icon="receipt" title="Taslak yok" />}</Card>
     <Card title="Son kararlar" flush>{decided.length ? <Table list={decided} mode="done" /> : <Empty icon="receipt" title="Karar kaydı yok" />}</Card>

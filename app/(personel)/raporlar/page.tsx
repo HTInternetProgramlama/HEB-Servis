@@ -48,7 +48,7 @@ export default function ReportsPage() {
 
   return <div className="reports">
     <div className="no-print">
-      <PageHeader title="Raporlar" sub="Rapor türünü ve dönemi seçin; sağdaki belge yazdırılacak ve PDF olarak indirilecek hâlidir."
+      <PageHeader title="Raporlar" sub="Rapor ve dönem seçin, yazdırın veya PDF indirin"
         actions={<><Button icon="download" onClick={exportCsv}>Excel (CSV)</Button><Button variant="primary" icon="printer" onClick={() => print()}>PDF indir</Button></>} />
     </div>
     <div className="report-layout">

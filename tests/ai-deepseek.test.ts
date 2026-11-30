@@ -84,3 +84,12 @@ test('AI bütçesi: sıfır kapatır, geçersiz ve sonsuz limitler varsayılana 
 });
 
 
+
+test('Görünüm asistanı değişikliği modelin sözüne göre değil gerçek farka göre raporlar', async () => {
+  const { themeDiff } = await import('../lib/server/ai');
+  const { normalizeBranding } = await import('../lib/branding');
+  const base = normalizeBranding(undefined);
+  assert.deepEqual(themeDiff(base, { sidebar: base.sidebar, accent: base.accent }), []);
+  assert.deepEqual(themeDiff(base, { hiddenNav: ['/stok'] }), ['menüdeki sayfalar']);
+  assert.deepEqual(themeDiff({ ...base, hiddenNav: ['/stok'] }, { hiddenNav: [] }), ['menüdeki sayfalar']);
+});

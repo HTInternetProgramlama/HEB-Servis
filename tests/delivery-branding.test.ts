@@ -165,3 +165,15 @@ test('görünüm seçenekleri: ilk boyama önbelleği seçenekleri uygular ve s�
   runInNewContext(brandBootScript, context);
   assert.equal(dataset.buttons, undefined);
 });
+
+test('Menü sayfası gizleme: yalnız bilinen sayfalar, sıra sabit; Genel bakış ve Ayarlar gizlenemez', () => {
+  const b = normalizeBranding({ hiddenNav: ['/stok', '/', '/ayarlar', '/kotu', '/gunluk'] as never });
+  assert.deepEqual(b.hiddenNav, ['/stok', '/gunluk']);
+  assert.equal(normalizeBranding({ hiddenNav: ['/'] as never }).hiddenNav, undefined);
+  assert.equal(normalizeBranding(undefined).hiddenNav, undefined);
+});
+
+test('Yerel tema ayrıştırıcı "sade menü" isteğini açık menü rengi sanmaz', () => {
+  assert.equal(parseThemeRequest('menüde çok sayfa var, sadeleştir').patch.sidebar, undefined);
+  assert.equal(parseThemeRequest('açık menü').patch.sidebar, 'açık');
+});

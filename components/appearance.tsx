@@ -5,7 +5,7 @@ import { Button, Card, Field } from './ui';
 import { Icon } from './icons';
 import { BrandLogo } from './brand-logo';
 import { ChatInput, ChatLog, useChat } from './chat';
-import { buttonStyles, fills, densities, cardStyles, menus, fontScales, contrast, defaultBranding, LOGO_MAX_CHARS, normalizeBranding, type Branding, type FontChoice, type Radius, type SidebarStyle, type ThemeMode } from '@/lib/branding';
+import { buttonStyles, fills, densities, cardStyles, menus, fontScales, contrast, defaultBranding, LOGO_MAX_CHARS, normalizeBranding, type Branding, type FontChoice, type Radius, type SidebarStyle, type ThemeMode, navPages } from '@/lib/branding';
 
 export const presets: { name: string; b: Partial<Branding> }[] = [
   { name: 'Atölye turuncu', b: { accent: '#d9480f', sidebar: 'açık', radius: 'standart', font: 'modern' } },
@@ -132,7 +132,14 @@ export function AppearanceEditor({ value, onChange, saved, assistant = true }: {
           <Seg label="Yazı boyutu" value={b.fontScale} options={fontScales} labels={{ küçük: 'Küçük', normal: 'Normal', büyük: 'Büyük' }} onChange={fontScale => set({ fontScale })} />
         </div>
         <p className="small muted mt">Kullanıcı kendi cihazında açık/koyu düğmesine basarsa onun seçimi geçerli olur. Değişiklikler kaydetmeden önce bu ekranda önizlenir.</p>
-        <div className="btn-row mt"><Button onClick={() => onChange({ ...defaultBranding, ...(b.logo ? { logo: b.logo } : {}), ...(b.brandName ? { brandName: b.brandName } : {}) })}>Varsayılan renklere dön</Button></div>
+        <div className="btn-row mt"><Button onClick={() => onChange({ ...defaultBranding, ...(b.logo ? { logo: b.logo } : {}), ...(b.brandName ? { brandName: b.brandName } : {}), ...(b.hiddenNav ? { hiddenNav: b.hiddenNav } : {}) })}>Varsayılan renklere dön</Button></div>
+      </Card>
+      <Card title="Menüde görünen sayfalar" sub="Kullanılmayan sayfaları yan menüden gizleyin. Yalnız görünümdür: yetkiler değişmez, sayfa komut paletinden (Ctrl+K) açılmaya devam eder. Bekleyen işi olan sayfa gizli olsa da görünür.">
+        <div className="nav-picker">
+          {navPages.map(p => { const off = b.hiddenNav?.includes(p.href) ?? false;
+            return <label key={p.href} className={'nav-pick ' + (off ? 'off' : '')}><input type="checkbox" checked={!off} onChange={() => set({ hiddenNav: off ? (b.hiddenNav ?? []).filter(h => h !== p.href) : [...(b.hiddenNav ?? []), p.href] })} />{p.label}</label> })}
+        </div>
+        <p className="small muted mt">Genel bakış ve Ayarlar her zaman görünür. {b.hiddenNav?.length ? `${b.hiddenNav.length} sayfa gizli.` : 'Tüm sayfalar görünüyor.'}</p>
       </Card>
     </div>
     <div className="appearance-side">
@@ -153,7 +160,8 @@ export function AppearanceEditor({ value, onChange, saved, assistant = true }: {
 }
 
 const ideas = ['Lacivert, koyu menü, keskin köşeler', 'Sıcak ve samimi bir aile işletmesi', 'Premium, lüks araç servisi', 'Şu anki görünüm hakkında ne düşünüyorsun?'];
-const fieldName: Record<string, string> = { accent: 'renk', mode: 'tema', radius: 'köşeler', sidebar: 'menü', font: 'yazı tipi', buttons: 'düğme köşesi', buttonFill: 'düğme stili', density: 'yoğunluk', cards: 'kartlar', menu: 'menü genişliği', fontScale: 'yazı boyutu' };
+const fieldName: Record<string, string> = { accent: 'renk', mode: 'tema', radius: 'köşeler', sidebar: 'menü', font: 'yazı tipi', buttons: 'düğme köşesi', buttonFill: 'düğme stili', density: 'yoğunluk', cards: 'kartlar', menu: 'menü genişliği', fontScale: 'yazı boyutu', hiddenNav: 'gizli sayfalar' };
+const fieldValue = (k: string, v: unknown) => k === 'hiddenNav' ? ((v as string[] | undefined)?.length ? (v as string[]).map(h => navPages.find(p => p.href === h)?.label ?? h).join(', ') : 'yok') : String(v);
 /** Görünümü sohbetle düzenler. Basit tarifler sunucuda yerel kurallarla (ücretsiz) çözülür; gerisi kısa bir model çağrısıdır. */
 export function ThemeAssistant({ onPatch, current }: { onPatch: (p: Partial<Branding>) => void; current?: Branding }) {
   const chat = useChat();
@@ -161,16 +169,24 @@ export function ThemeAssistant({ onPatch, current }: { onPatch: (p: Partial<Bran
     const r = await fetch('/api/ai/assist', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ task: 'theme', text, history, current: current && { ...current, logo: undefined } }) });
     const d = await r.json(); if (!r.ok) throw new Error(d.error || 'İstek tamamlanamadı.');
     const patch = (d.patch ?? {}) as Partial<Branding>;
-    const before = normalizeBranding(current), changed = Object.keys(patch).filter(k => JSON.stringify(patch[k as keyof Branding]) !== JSON.stringify(before[k as keyof Branding]));
+    const before = normalizeBranding(current), after = normalizeBranding({ ...before, ...patch });
+    const changed = (Object.keys(patch) as (keyof Branding)[]).filter(k => JSON.stringify(after[k] ?? []) !== JSON.stringify(before[k] ?? []));
     if (changed.length) onPatch(patch);
-    return { text: d.note, engine: d.ai ? d.engine : 'Yerel kural · ücretsiz', ai: d.ai, notice: d.notice,
-      extra: changed.length ? <div className="chips">{changed.map(k => <span key={k} className="tag green">{fieldName[k] ?? k}: {String(patch[k as keyof Branding])}</span>)}</div> : undefined };
+    return { text: d.note, engine: d.ai ? d.engine : 'Yerel kural · ücretsiz', ai: d.ai, notice: d.notice ?? (changed.length ? undefined : 'Görünümde değişiklik yapılmadı.'),
+      extra: <>
+        {changed.length > 0 && <div className="chips">{changed.map(k => <span key={k} className="tag green">{fieldName[k] ?? k}: {fieldValue(k, after[k])}</span>)}</div>}
+        {d.unsupported && <p className="theme-cannot"><b>Yapamadığım:</b> {d.unsupported}</p>}
+      </> };
   });
   return <Card title="Yapay zekâ ile tasarla" sub="Sohbet ederek görünümü değiştirin; “biraz daha koyu”, “sence nasıl?” gibi devam edebilirsiniz. Kaydetmeden kalıcı olmaz.">
     <div className="chat-box compact">
       <ChatLog msgs={chat.msgs} busy={chat.busy} empty={<div className="chat-empty"><p>İstediğiniz görünümü anlatın.</p><div className="chips">{ideas.map(x => <button type="button" key={x} className="chip" disabled={chat.busy} onClick={() => send(x)}>{x}</button>)}</div></div>} />
       <ChatInput id="theme-text" busy={chat.busy} onSend={send} min={3} placeholder="Ör. bordo, yuvarlak köşeli, koyu tema" />
     </div>
+    <details className="theme-limits"><summary>Neleri değiştirebilir?</summary>
+      <p><b>Değiştirebilir:</b> vurgu rengi, açık/koyu tema, köşeler, menü rengi ve genişliği, menüde görünen sayfalar, yazı tipi ve boyutu, düğme ve kart biçimi, boşluklar.</p>
+      <p><b>Değiştiremez:</b> sayfa silme veya ekleme, menü sırası ve sayfa adları, sayfa içi yerleşim ve metinler, yetkiler. Bunları isterseniz yapamadığını söyler ve en yakın seçeneği önerir.</p>
+    </details>
     <p className="small muted">Renk adları, “koyu tema”, “yuvarlak köşe” gibi kısa tarifler model çağrısı yapmadan çözülür.</p>
   </Card>;
 }

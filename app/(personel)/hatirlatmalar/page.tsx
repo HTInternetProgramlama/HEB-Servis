@@ -19,7 +19,7 @@ export default function RemindersPage() {
   const list = dueReminders(state).filter(r => showAll || !r.hasAppointment);
 
   return <>
-    <PageHeader title="Bakım hatırlatmaları" sub="Teslimde planlanan tarih veya kilometreye 30 gün / 1.500 km kalan araçlar. Mesaj otomatik gönderilmez; arama sonucu kayda alınır." />
+    <PageHeader title="Bakım hatırlatmaları" sub="Bakımı yaklaşan araçlar · arayıp sonucu kaydedin" />
     <div className="toolbar"><label className="check inline"><input type="checkbox" checked={showAll} onChange={e => setShowAll(e.target.checked)} /> Randevusu olanları da göster</label></div>
     <Card flush>{list.length ? <div className="table-wrap"><table className="table">
       <thead><tr><th>Araç</th><th className="hide-sm">Sahibi</th><th>Planlanan</th><th className="hide-sm">Son temas</th><th /></tr></thead>

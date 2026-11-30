@@ -1,11 +1,11 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useApp } from './store';
 import { Button, Field, FormError, Modal, useFormRunner } from './ui';
 import { Icon } from './icons';
 import { DamageMap } from './car-art';
 import {
-  addCustomer, addNote, addVehicle, balance, deliverJob, evaluateCustomer, evaluateVisit, openJob, recordPayment, requestAppointment,
+  registerCustomerWithVehicle, addCustomer, addNote, addVehicle, balance, deliverJob, evaluateCustomer, evaluateVisit, openJob, recordPayment, requestAppointment,
   rescheduleAppointment, suggestedNextService, technicians, updateCustomer, updateVehicle, upsertLine, type CustomerInput, type VehicleInput,
 } from '@/lib/commands';
 import { addDays, fmtDateTime, hhmm, minutes, money, moneyInput, parseMoney, parseQty, qtyText, today, uid } from '@/lib/format';
@@ -19,12 +19,13 @@ export function CustomerForm({ open, onClose, customer, onSaved }: { open: boole
   const { run } = useApp();
   const { error, busy, submit } = useFormRunner();
   const [kind, setKind] = useState<Customer['kind']>(customer?.kind ?? 'Bireysel');
+  const [withVehicle, setWithVehicle] = useState(true);
   return <Modal open={open} onClose={onClose} title={customer ? 'Müşteri bilgilerini düzenle' : 'Yeni müşteri'} sub={customer?.no}>
     <form className="form" onSubmit={e => {
       e.preventDefault(); const f = new FormData(e.currentTarget);
       const input: CustomerInput = { kind, name: str(f, 'name'), phone: str(f, 'phone'), email: str(f, 'email'), address: str(f, 'address'), taxNo: str(f, 'taxNo'), preference: str(f, 'preference') as Customer['preference'], consent: f.get('consent') === 'on' };
       let newId = '';
-      submit(() => run((s, a) => { if (customer) return updateCustomer(s, a, customer.id, input); const n = addCustomer(s, a, input); newId = n.customers.at(-1)!.id; return n }, customer ? `${input.name} müşteri kaydı güncellendi` : `${input.name} müşteri olarak kaydedildi`, customer?.no), () => { onClose(); if (newId) onSaved?.(newId) });
+      submit(() => run((s, a) => { if (customer) return updateCustomer(s, a, customer.id, input); const n = withVehicle ? registerCustomerWithVehicle(s, a, input, vehicleFromForm(f)) : addCustomer(s, a, input); newId = n.customers.at(-1)!.id; return n }, customer ? `${input.name} müşteri kaydı güncellendi` : `${input.name} müşteri olarak kaydedildi`, customer?.no), () => { onClose(); if (newId) onSaved?.(newId) });
     }}>
       <FormError error={error} />
       <div className="seg small">{(['Bireysel', 'Kurumsal'] as const).map(k => <button type="button" key={k} className={kind === k ? 'active' : ''} onClick={() => setKind(k)}>{k}</button>)}</div>
@@ -36,26 +37,17 @@ export function CustomerForm({ open, onClose, customer, onSaved }: { open: boole
         <Field label="İletişim tercihi"><select name="preference" defaultValue={customer?.preference ?? 'Telefon'}><option>Telefon</option><option>SMS</option><option>E-posta</option></select></Field>
         <Field label="Adres" wide><textarea name="address" rows={2} maxLength={300} defaultValue={customer?.address} /></Field>
       </div>
+      {!customer && <section><label className="check"><input type="checkbox" checked={withVehicle} onChange={e=>setWithVehicle(e.target.checked)} /> Aracını da şimdi ekle</label>{withVehicle && <div className="grid-3 mt"><VehicleFields /></div>}</section>}
       <label className="check"><input type="checkbox" name="consent" defaultChecked={customer?.consent} /> KVKK aydınlatma metni müşteriye iletildi ve açık rıza alındı.</label>
       <div className="form-actions"><Button onClick={onClose}>Vazgeç</Button><button className="btn primary" disabled={busy}>{busy ? 'Kaydediliyor…' : 'Kaydet'}</button></div>
     </form>
   </Modal>;
 }
 
-/* ───────── Araç ───────── */
-export function VehicleForm({ open, onClose, vehicle, customerId }: { open: boolean; onClose: () => void; vehicle?: Vehicle; customerId?: string }) {
-  const { state, run } = useApp();
-  const { error, busy, submit } = useFormRunner();
-  return <Modal open={open} onClose={onClose} title={vehicle ? 'Araç bilgilerini düzenle' : 'Yeni araç'} width={620}>
-    <form className="form" onSubmit={e => {
-      e.preventDefault(); const f = new FormData(e.currentTarget);
-      const input: VehicleInput = { customerId: str(f, 'customerId'), plate: str(f, 'plate'), brand: str(f, 'brand'), model: str(f, 'model'), year: Number(str(f, 'year')), km: Number(str(f, 'km')), vin: str(f, 'vin').trim(), fuel: str(f, 'fuel') as Vehicle['fuel'], transmission: str(f, 'transmission') as Vehicle['transmission'], color: str(f, 'color') };
-      submit(() => run((s, a) => vehicle ? updateVehicle(s, a, vehicle.id, input) : addVehicle(s, a, input), vehicle ? `${input.plate.toLocaleUpperCase('tr')} araç kaydı güncellendi` : `${input.plate.toLocaleUpperCase('tr')} plakalı araç eklendi`), onClose);
-    }}>
-      <FormError error={error} />
-      <div className="grid-3">
-        <Field label="Araç sahibi" wide><select name="customerId" defaultValue={vehicle?.customerId ?? customerId ?? ''} required><option value="" disabled>Müşteri seçin</option>{state.customers.map(c => <option key={c.id} value={c.id}>{c.name} · {c.no}</option>)}</select></Field>
-        <Field label="Plaka"><input name="plate" required maxLength={12} placeholder="58 ABC 123" defaultValue={vehicle?.plate} className="mono upper" /></Field>
+function vehicleFromForm(f: FormData): Omit<VehicleInput, 'customerId'> {
+ return { plate: str(f,'plate'), brand: str(f,'brand'), model: str(f,'model'), year: Number(str(f,'year')), km: Number(str(f,'km')), vin: str(f,'vin').trim(), fuel: str(f,'fuel') as Vehicle['fuel'], transmission: str(f,'transmission') as Vehicle['transmission'], color: str(f,'color'), warrantyUntil: str(f,'warrantyUntil') || undefined, warrantyKm: str(f,'warrantyKm') === '' ? undefined : Number(str(f,'warrantyKm')) };
+}
+function VehicleFields({ vehicle }: { vehicle?: Vehicle }) { return <>        <Field label="Plaka"><input name="plate" required maxLength={12} placeholder="58 ABC 123" defaultValue={vehicle?.plate} className="mono upper" /></Field>
         <Field label="Marka"><input name="brand" required maxLength={40} defaultValue={vehicle?.brand} list="brands" /></Field>
         <Field label="Model"><input name="model" required maxLength={40} defaultValue={vehicle?.model} /></Field>
         <Field label="Model yılı"><input name="year" type="number" min={1950} max={new Date().getFullYear() + 1} required defaultValue={vehicle?.year ?? new Date().getFullYear() - 3} /></Field>
@@ -64,6 +56,23 @@ export function VehicleForm({ open, onClose, vehicle, customerId }: { open: bool
         <Field label="Vites"><select name="transmission" defaultValue={vehicle?.transmission ?? 'Manuel'}><option>Manuel</option><option>Otomatik</option></select></Field>
         <Field label="Renk"><input name="color" maxLength={30} defaultValue={vehicle?.color} /></Field>
         <Field label="Şasi no (VIN)" hint="17 karakter; ruhsattan" wide><input name="vin" maxLength={17} defaultValue={vehicle?.vin} className="mono upper" /></Field>
+        <Field label="Garanti bitiş tarihi"><input name="warrantyUntil" type="date" defaultValue={vehicle?.warrantyUntil} /></Field>
+        <Field label="Garanti kilometresi"><input name="warrantyKm" type="number" min={0} max={2147483647} defaultValue={vehicle?.warrantyKm} placeholder="Belirtilmedi" /></Field></>; }
+
+/* ───────── Araç ───────── */
+export function VehicleForm({ open, onClose, vehicle, customerId }: { open: boolean; onClose: () => void; vehicle?: Vehicle; customerId?: string }) {
+  const { state, run } = useApp();
+  const { error, busy, submit } = useFormRunner();
+  return <Modal open={open} onClose={onClose} title={vehicle ? 'Araç bilgilerini düzenle' : 'Yeni araç'} width={620}>
+    <form className="form" onSubmit={e => {
+      e.preventDefault(); const f = new FormData(e.currentTarget);
+      const input: VehicleInput = { ...vehicleFromForm(f), customerId: str(f, 'customerId') };
+      submit(() => run((s, a) => vehicle ? updateVehicle(s, a, vehicle.id, input) : addVehicle(s, a, input), vehicle ? `${input.plate.toLocaleUpperCase('tr')} araç kaydı güncellendi` : `${input.plate.toLocaleUpperCase('tr')} plakalı araç eklendi`), onClose);
+    }}>
+      <FormError error={error} />
+      <div className="grid-3">
+        <Field label="Araç sahibi" wide><select name="customerId" defaultValue={vehicle?.customerId ?? customerId ?? ''} required><option value="" disabled>Müşteri seçin</option>{state.customers.map(c => <option key={c.id} value={c.id}>{c.name} · {c.no}</option>)}</select></Field>
+        <VehicleFields vehicle={vehicle} />
       </div>
       <datalist id="brands">{['Volkswagen', 'Renault', 'Fiat', 'Ford', 'Toyota', 'Hyundai', 'Peugeot', 'Dacia', 'Opel', 'Citroën', 'Skoda', 'Honda', 'BMW', 'Mercedes-Benz', 'Audi'].map(b => <option key={b} value={b} />)}</datalist>
       <div className="form-actions"><Button onClick={onClose}>Vazgeç</Button><button className="btn primary" disabled={busy}>{busy ? 'Kaydediliyor…' : 'Kaydet'}</button></div>
@@ -117,10 +126,12 @@ export function FuelGauge({ value }: { value: number }) {
 export function IntakeForm({ open, onClose, appointment, onDone }: { open: boolean; onClose: () => void; appointment?: Appointment; onDone?: (jobId: string) => void }) {
   const { state, run } = useApp();
   const { error, busy, submit } = useFormRunner();
+  const [newCustomer, setNewCustomer] = useState(false);
   const [customerId, setCustomerId] = useState(appointment?.customerId ?? '');
   const [vehicleId, setVehicleId] = useState(appointment?.vehicleId ?? '');
   const [fuel, setFuel] = useState(4);
   const [damages, setDamages] = useState<Damage[]>([]);
+  useEffect(() => { const available = state.vehicles.filter(v=>v.customerId===customerId); if (!vehicleId && available.length===1) setVehicleId(available[0].id); }, [state.vehicles, customerId, vehicleId]);
   const vehicle = state.vehicles.find(v => v.id === vehicleId);
   const techs = technicians(state);
   const load = (id: string) => state.jobs.filter(j => j.technicianId === id && !['Teslim edildi', 'İptal', 'Teslime hazır'].includes(j.status)).length;
@@ -133,7 +144,7 @@ export function IntakeForm({ open, onClose, appointment, onDone }: { open: boole
   const [promised, setPromised] = useState<string | null>(null);
   const promisedValue = promised ?? toLocal(suggestion.at);
   function toggle(area: string) { setDamages(d => d.some(x => x.area === area) ? d.filter(x => x.area !== area) : [...d, { area, kind: 'Çizik', note: '' }]) }
-  return <Modal open={open} onClose={onClose} title="Araç kabul formu" sub={appointment ? `Randevu ${appointment.no} · ${appointment.time}` : 'Randevusuz kabul'} width={880}>
+  return <><Modal open={open && !newCustomer} onClose={onClose} title="Araç kabul formu" sub={appointment ? `Randevu ${appointment.no} · ${appointment.time}` : 'Randevusuz kabul'} width={880}>
     <form className="form" onSubmit={e => {
       e.preventDefault(); const f = new FormData(e.currentTarget);
       const input = { appointmentId: appointment?.id, customerId, vehicleId, serviceId: str(f, 'serviceId'), technicianId: str(f, 'technicianId'), km: Number(str(f, 'km')), fuel, complaint: str(f, 'complaint'), damages, belongings: str(f, 'belongings'), customerAck: f.get('ack') === 'on', promisedAt: new Date(str(f, 'promisedAt') + ':00+03:00').toISOString(), priority };
@@ -144,6 +155,7 @@ export function IntakeForm({ open, onClose, appointment, onDone }: { open: boole
       <div className="intake">
         <div className="intake-main">
           <h3 className="form-section">Araç ve müşteri</h3>
+          {!appointment && <Button size="sm" icon="plus" onClick={()=>setNewCustomer(true)}>Yeni müşteri ve araç</Button>}
           <div className="grid-2">
             <Field label="Müşteri"><select value={customerId} disabled={!!appointment} onChange={e => { setCustomerId(e.target.value); setVehicleId('') }} required><option value="" disabled>Müşteri seçin</option>{state.customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
             <Field label="Araç"><select value={vehicleId} disabled={!!appointment} onChange={e => setVehicleId(e.target.value)} required><option value="" disabled>Araç seçin</option>{state.vehicles.filter(v => v.customerId === customerId).map(v => <option key={v.id} value={v.id}>{v.plate} · {v.brand} {v.model}</option>)}</select></Field>
@@ -178,7 +190,7 @@ export function IntakeForm({ open, onClose, appointment, onDone }: { open: boole
       <label className="check"><input type="checkbox" name="ack" /> Kabul bilgileri, hasarlar ve eşyalar müşteriyle birlikte kontrol edildi.</label>
       <div className="form-actions"><Button onClick={onClose}>Vazgeç</Button><button className="btn primary" disabled={busy}>{busy ? 'Kaydediliyor…' : 'Kabul et ve iş emri aç'}</button></div>
     </form>
-  </Modal>;
+  </Modal>{newCustomer && <CustomerForm open onClose={()=>setNewCustomer(false)} onSaved={id=>{setCustomerId(id);setVehicleId('');}} />}</>;
 }
 
 /* ───────── Teklif kalemi ───────── */

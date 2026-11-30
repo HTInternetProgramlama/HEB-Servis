@@ -23,7 +23,7 @@ export default function StockPage() {
   const rows = items.filter(i => (!lowOnly || low.some(x => x.id === i.id)) && fold(`${i.code} ${i.name}`).includes(fold(q)));
   const movements = (state.stockMovements ?? []).filter(m => !historyItem || m.itemId === historyItem).slice().reverse();
   return <div className={styles.operations}>
-    <PageHeader title="Stok takibi" sub="Parça ve sarf stokları · miktarlar kartın kendi birimiyle izlenir" actions={can(actor, 'stock.write') && <Button variant="primary" icon="plus" onClick={() => setEditing('new')}>Stok kartı ekle</Button>} />
+    <PageHeader title="Stok takibi" sub="Parça ve sarf malzemesi stokları" actions={can(actor, 'stock.write') && <Button variant="primary" icon="plus" onClick={() => setEditing('new')}>Stok kartı ekle</Button>} />
     <div className="stats"><Stat label="Stok kartı" value={items.filter(i => i.active).length} /><Stat label="Düşük stok" value={low.length} foot="Minimum seviyede veya altında" tone={low.length ? 'bad' : undefined} /><Stat label="Kayıtlı hareket" value={(state.stockMovements ?? []).length} /></div>
     <div className="toolbar"><label><input type="checkbox" checked={lowOnly} onChange={e => setLowOnly(e.target.checked)} /> Yalnız düşük stok</label><Search value={q} onChange={setQ} placeholder="Stok kodu veya parça adı" /></div>
     <Card title="Stok kartları" flush>{rows.length ? <div className="table-wrap"><table className="table"><thead><tr><th>Kod / ad</th><th className="num">Mevcut</th><th className="num">Minimum</th><th>Durum</th><th>İşlemler</th></tr></thead><tbody>{rows.map(i => {

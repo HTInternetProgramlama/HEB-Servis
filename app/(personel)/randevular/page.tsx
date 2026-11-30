@@ -42,7 +42,7 @@ export default function AppointmentsPage() {
   const capacity = end - start - (minutes(s.breakEnd) - minutes(s.breakStart));
 
   return <>
-    <PageHeader title="Randevu takvimi" sub="Haftalık servis planı. Günlük görünümde servis alanlarını ve boş saatleri inceleyin."
+    <PageHeader title="Randevu takvimi" sub="Haftalık servis planı"
       actions={<Button variant="primary" icon="plus" onClick={() => setForm({ preset: { date: day } })}>Yeni randevu</Button>} />
     <div className="toolbar heb-calendar-toolbar">
       <div className="btn-group" role="group" aria-label="Takvim görünümü"><Button variant={view === 'week' ? 'primary' : undefined} aria-pressed={view === 'week'} onClick={() => setView('week')}>Haftalık</Button><Button variant={view === 'day' ? 'primary' : undefined} aria-pressed={view === 'day'} onClick={() => setView('day')}>Günlük</Button></div>
