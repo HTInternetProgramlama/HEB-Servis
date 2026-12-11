@@ -19,22 +19,7 @@
 .registry > :global(.page-head) {
   flex-wrap: nowrap;
   align-items: center;
-}
-
-.registry :global(.page-head h1) {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-}
-
-.titleIcon {
-  display: grid;
-  place-items: center;
-  width: 42px;
-  height: 42px;
-  border-radius: var(--radius);
-  background: var(--accent-soft);
-  color: var(--accent-ink);
+  min-height: 42px;
 }
 
 .toolbar {
@@ -82,8 +67,9 @@
 }
 
 .filters button[aria-pressed="true"] {
-  background: var(--accent-soft);
-  color: var(--accent-ink);
+  border-color: var(--line);
+  background: var(--surface-2);
+  color: var(--ink);
 }
 
 .filters button[aria-pressed="true"] span {

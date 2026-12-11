@@ -8,7 +8,6 @@ import { useApp } from '@/components/store';
 import { Button, Card, Empty, PageHeader, Search, Status } from '@/components/ui';
 import { BrandMark, VehicleCell } from '@/components/vehicle-identity';
 import { VehicleForm } from '@/components/forms';
-import { Icon } from '@/components/icons';
 import styles from './vehicles.module.css';
 import { can } from '@/lib/rules';
 import { fmtDate, fold, normalizePlate, today } from '@/lib/format';
@@ -48,7 +47,7 @@ export default function VehiclesPage() {
   const staffCustomers = can(actor, 'customer.write');
 
   return <div className={styles.registry}>
-    <PageHeader title={<><span className={styles.titleIcon} aria-hidden="true"><Icon name="car" size={23} /></span>Araçlar</>}
+    <PageHeader title="Araçlar"
       actions={can(actor, 'vehicle.write') && <Button variant="primary" icon="plus" onClick={() => setForm(true)}>Yeni araç</Button>} />
     <Card flush>
       <div className={styles.toolbar}>
