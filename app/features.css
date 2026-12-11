@@ -241,10 +241,6 @@ tr.row-late > td { background: none }
 .section-tabs a:hover { color: var(--ink) }
 .section-tabs a.active { color: var(--ink); border-bottom-color: var(--accent) }
 .section-tabs .side-badge { position: static; margin: 0 }
-.easy-toggle { gap: 6px }
-.easy-aa { font-weight: 700; font-size: 13px }
-.easy-toggle.active { border-color: var(--accent); color: var(--accent-ink) }
-@media (max-width: 720px) { .easy-toggle { font-size: 0; gap: 0 } .easy-toggle .easy-aa { font-size: 14px } }
 /* Kolay görünüm: daha az yazı, daha büyük hedefler */
 :root[data-easy="1"] { font-size: 17px }
 :root[data-easy="1"] body { font-size: 16px }

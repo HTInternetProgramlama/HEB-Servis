@@ -4,7 +4,7 @@ import { AppearanceEditor } from '@/components/appearance';
 import { previewBranding } from '@/components/brand-theme';
 import { normalizeBranding } from '@/lib/branding';
 import { useApp } from '@/components/store';
-import { Button, Card, Empty, Field, FormError, Modal, PageHeader, Status, Tabs, useFormRunner } from '@/components/ui';
+import { Button, Card, Field, FormError, Modal, PageHeader, Status, Tabs, useFormRunner } from '@/components/ui';
 import { Icon } from '@/components/icons';
 import { can, roleLabel, updateSettings, upsertUser } from '@/lib/commands';
 import { uid } from '@/lib/format';
@@ -12,8 +12,31 @@ import type { Resource, Role, ServiceType, Settings, User } from '@/lib/types';
 
 const dayNames = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
 
+function PersonalAppearance() {
+  const [enabled, setEnabled] = useState(false);
+  useEffect(() => setEnabled(document.documentElement.dataset.easy === '1'), []);
+
+  function toggleEasyView() {
+    const next = !enabled;
+    const value = next ? '1' : '0';
+    setEnabled(next);
+    document.documentElement.dataset.easy = value;
+    try { localStorage.setItem('heb-easy', value) } catch { /* gizli mod */ }
+  }
+
+  return <Card title="Kişisel görünüm" sub="Bu cihazdaki yazıları ve dokunma alanlarını büyütür, yardımcı açıklamaları gizler.">
+    <Button variant={enabled ? 'primary' : undefined} onClick={toggleEasyView} aria-pressed={enabled}>Kolay görünüm</Button>
+  </Card>;
+}
+
 export default function SettingsPage() {
-  const { state, actor, run } = useApp();
+  const { actor } = useApp();
+  if (can(actor, 'settings.write')) return <ServiceSettings />;
+  return <><PageHeader title="Görünüm ayarları" /><PersonalAppearance /></>;
+}
+
+function ServiceSettings() {
+  const { state, run } = useApp();
   const [tab, setTab] = useState<'company' | 'appearance' | 'hours' | 'staff' | 'data'>('company');
   const [s, setS] = useState<Settings>(state.settings);
   const [user, setUser] = useState<null | { u?: User }>(null);
@@ -23,7 +46,6 @@ export default function SettingsPage() {
   useEffect(() => { previewBranding(brandDirty ? normalizeBranding(s.branding) : null) }, [brandDirty, s.branding]);
   useEffect(() => () => previewBranding(null), []);
   useEffect(() => { if (new URLSearchParams(location.search).get('sekme') === 'gorunum') setTab('appearance') }, []);
-  if (!can(actor, 'settings.write')) return <Empty icon="lock" title="Bu sayfa yalnız yöneticiye açıktır" />;
   const dirty = JSON.stringify(s) !== JSON.stringify(state.settings);
   const save = () => submit(() => run((st, a) => updateSettings(st, a, s), 'Servis ayarları güncellendi'));
   const co = (k: keyof Settings['company'], v: string) => setS({ ...s, company: { ...s.company, [k]: v } });
@@ -48,7 +70,10 @@ export default function SettingsPage() {
         <Field label="Bakım aralığı" hint="Teslimde sonraki bakım önerisi"><div className="input-pair"><input type="number" min={1000} step={1000} value={s.serviceIntervalKm} onChange={e => setS({ ...s, serviceIntervalKm: Number(e.target.value) })} /><span>km /</span><input type="number" min={1} max={36} value={s.serviceIntervalMonths} onChange={e => setS({ ...s, serviceIntervalMonths: Number(e.target.value) })} /><span>ay</span></div></Field>
       </div>
     </Card>}
-    {tab === 'appearance' && <AppearanceEditor value={s.branding} saved={state.settings.branding ?? normalizeBranding(undefined)} onChange={branding => setS({ ...s, branding })} />}
+    {tab === 'appearance' && <>
+      <PersonalAppearance />
+      <AppearanceEditor value={s.branding} saved={state.settings.branding ?? normalizeBranding(undefined)} onChange={branding => setS({ ...s, branding })} />
+    </>}
     {tab === 'hours' && <>
       <Card title="Çalışma saatleri">
         <div className="grid-3 form">

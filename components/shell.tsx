@@ -84,7 +84,7 @@ export function StaffShell({ children }: { children: React.ReactNode }) {
     ] },
     { label: 'Ekip', icon: 'star', pages: [{ href: '/teknisyen-rozetleri', label: 'Teknisyen başarıları', icon: 'star', tech: true }] },
     { label: 'Ayarlar', icon: 'settings', pages: [
-      { href: '/ayarlar', label: 'Ayarlar ve personel', icon: 'settings', perm: 'settings.write' },
+      { href: '/ayarlar', label: can(actor, 'settings.write') ? 'Ayarlar ve personel' : 'Görünüm ayarları', icon: 'settings', tech: true },
       { href: '/yapay-zeka', label: 'Yapay zekâ', icon: 'chat', perm: 'inspection.write' },
       { href: '/gunluk', label: 'İşlem günlüğü', icon: 'history', perm: 'audit.read' },
     ] },
@@ -123,7 +123,6 @@ export function StaffShell({ children }: { children: React.ReactNode }) {
         <CommandPalette groups={allowed} />
         <div className="top-right">
           <span className="top-date">{fmtLongDate(today())}</span>
-          <EasyToggle />
           <ThemeToggle />
         </div>
       </header>
@@ -146,15 +145,6 @@ function setTheme(next?: 'light' | 'dark') {
   const t = next ?? (document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
   document.documentElement.dataset.theme = t;
   try { localStorage.setItem('heb-theme', t) } catch { /* private mode */ }
-}
-
-/** Kolay görünüm: açıklama yazılarını gizler, yazıyı ve dokunma alanlarını büyütür. Bu cihaza özel. */
-function EasyToggle() {
-  const [on, setOn] = useState(false);
-  useEffect(() => setOn(document.documentElement.dataset.easy === '1'), []);
-  const toggle = () => { const next = !on; setOn(next); document.documentElement.dataset.easy = next ? '1' : '0'; try { localStorage.setItem('heb-easy', next ? '1' : '0') } catch { /* gizli mod */ } };
-  return <button type="button" className={'btn sm easy-toggle ' + (on ? 'active' : '')} onClick={toggle} aria-pressed={on} title="Açıklama yazılarını gizler, yazıları büyütür">
-    <span aria-hidden="true" className="easy-aa">Aa</span>{on ? 'Kolay görünüm açık' : 'Kolay görünüm'}</button>;
 }
 
 export function ThemeToggle() {
