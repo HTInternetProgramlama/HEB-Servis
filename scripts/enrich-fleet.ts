@@ -7,15 +7,19 @@ import { stableUuid } from '../lib/server/repository';
 import { seed } from '../lib/seed';
 import * as rules from '../lib/rules';
 import { addDays, minutes, today, weekday } from '../lib/format';
+import { dayLoad, resourceFree } from '../lib/capacity';
+import { deliveryCounts } from '../lib/delivery';
 import { vehicleMedia } from '../lib/vehicle-media';
 import type { Actor, Job, JobStatus, State } from '../lib/types';
 
-const id = (key: string) => stableUuid(`heb-fleet-v1:${key}`);
 const demoEmail = (email: string) => /^[^\s@]+@[^\s@]+\.test$/i.test(email);
 const names = ['Elif Yıldız', 'Burak Şahin', 'Zeynep Aydın', 'Emre Çelik', 'Selin Koç', 'Onur Arslan', 'Derya Güneş', 'Kerem Aksoy', 'Ece Tekin', 'Tolga Yalçın', 'İrem Kılıç', 'Oğuz Karaca', 'Büşra Eren', 'Can Polat', 'Seda Bulut', 'Umut Özdemir', 'Deniz Kurt', 'Pelin Taş', 'Murat Sezer', 'Aslı Doğan', 'Barış Acar', 'Ceren Tunç', 'Hakan Demir', 'Gizem Ersoy', 'Yasemin Uçar', 'Kuzey Lojistik Ltd.', 'Yıldız Gıda Ltd.', 'Sivas Teknik A.Ş.', 'Güneş İnşaat Ltd.', 'Anadolu Dağıtım A.Ş.'];
 const stages: JobStatus[] = ['Kabul edildi', 'İnceleniyor', 'Onay bekliyor', 'İşlemde', 'Parça bekliyor', 'Son kontrol', 'Teslime hazır'];
 
-export function enrichFleet(before: State, clock = new Date()): State {
+export function enrichFleet(before: State, clock = new Date(), expansion = false): State {
+  const batch = expansion ? 'heb-fleet-expansion' : 'heb-fleet-v1';
+  const id = (key: string) => stableUuid(`${batch}:${key}`);
+  const historicalCount = 60;
   let s = structuredClone(before);
   const admin = s.users.find(u => u.active && u.role === 'admin');
   const techs = s.users.filter(u => u.active && u.role === 'technician');
@@ -36,7 +40,7 @@ export function enrichFleet(before: State, clock = new Date()): State {
     const customerId = id(`customer:${i}`);
     const existing = s.customers.find(c => c.id === customerId);
     if (existing) { assert.ok(demoEmail(existing.email), 'Demo kimliği gerçek müşteriye ait; işlem durduruldu.'); continue; }
-    s = rules.addCustomer(s, actor, { kind: i >= 25 ? 'Kurumsal' : 'Bireysel', name: names[i], phone: `0500${String(7000000 + i)}`, email: `filo${i + 1}@filo.test`, address: 'Kurgusal demo adresi, Sivas', taxNo: i >= 25 ? String(9000000000 + i) : '', preference: (['Telefon', 'SMS', 'E-posta'] as const)[i % 3], consent: true }, created);
+    s = rules.addCustomer(s, actor, { kind: i >= 25 ? 'Kurumsal' : 'Bireysel', name: expansion ? `${names[i]} (Demo)` : names[i], phone: `0500${String((expansion ? 7100000 : 7000000) + i)}`, email: `filo${i + 1}@${expansion ? 'genisletme.' : ''}filo.test`, address: 'Kurgusal demo adresi, Sivas', taxNo: i >= 25 ? String((expansion ? 9000000100 : 9000000000) + i) : '', preference: (['Telefon', 'SMS', 'E-posta'] as const)[i % 3], consent: true }, created);
     s.customers.at(-1)!.id = customerId;
   }
   for (let i = 0; i < 45; i++) {
@@ -48,17 +52,19 @@ export function enrichFleet(before: State, clock = new Date()): State {
     s = rules.addVehicle(s, actor, { customerId: id(`customer:${i % 30}`), plate: `58 FLE ${plateNumber}`, brand: media.brand[0].toUpperCase() + media.brand.slice(1), model: displayModel(media.models[0]), year: Math.min(media.to, media.from + i % 5), km: 18000 + i * 3700, vin: '', fuel: media.brand === 'toyota' ? 'Hibrit' : media.brand === 'ford' ? 'Dizel' : (['Benzin', 'Dizel', 'LPG'] as const)[i % 3], transmission: i % 2 ? 'Otomatik' : 'Manuel', color: ['Beyaz', 'Gri', 'Siyah', 'Mavi', 'Kırmızı'][i % 5] }, created);
     Object.assign(s.vehicles.at(-1)!, { id: vehicleId, nextServiceDate: addDays(day, i % 35 - 10), nextServiceKm: s.vehicles.at(-1)!.km + 1000 });
   }
-  for (let i = 0; i < 74; i++) {
+  for (let i = 0; i < historicalCount + (expansion ? 28 : 14); i++) {
     const key = `job:${i}`, jobId = id(key);
     if (s.jobs.some(j => j.id === jobId)) continue;
-    const historical = i < 60;
-    const target = historical ? 'Teslim edildi' : stages[(i - 60) % stages.length];
-    const vehicle = s.vehicles.find(v => v.id === id(`vehicle:${historical ? i % 45 : i - 60}`))!;
+    const historical = i < historicalCount;
+    const target = historical ? 'Teslim edildi' : stages[(i - historicalCount) % stages.length];
+    const vehicle = s.vehicles.find(v => v.id === id(`vehicle:${historical ? i % 45 : i - historicalCount}`))!;
     assert.ok(demoEmail(s.customers.find(c => c.id === vehicle.customerId)!.email));
-    const start = historical ? at(addDays(day, -60 + i), '09:00') : new Date(clock.getTime() - 6 * 3600000);
+    const start = historical ? at(addDays(day, expansion ? -30 + Math.floor(i / 2) : -60 + i), '09:00') : new Date(clock.getTime() - 6 * 3600000);
     const tick = (n: number) => new Date(start.getTime() + n * 60000);
-    const promised = historical ? tick(480) : new Date(clock.getTime() + (i % 3 === 0 ? -60 : i % 3 === 1 ? 45 : 180) * 60000);
-    s = rules.openJob(s, actor, { customerId: vehicle.customerId, vehicleId: vehicle.id, serviceId: services[i % services.length].id, technicianId: techs[i % techs.length].id, km: vehicle.km + 100, fuel: 4, complaint: ['Periyodik bakım ve sıvı kontrolü', 'Fren yaparken ses geliyor', 'Ön takımdan bozuk yolda ses geliyor', 'Klima performansı düşük'][i % 4], damages: [], belongings: 'Kurgusal demo: bagaj kontrol edildi', customerAck: true, promisedAt: promised.toISOString(), priority: !historical && i < 64 ? 'Acil' : 'Normal' }, start);
+    const activeIndex = i - historicalCount;
+    const dueMinutes = expansion ? [-120, 85, 360, -45, 80, 1440, 180][(activeIndex + Math.floor(activeIndex / 7)) % 7] : [-60, 45, 180][i % 3];
+    const promised = historical ? tick(expansion && i % 5 === 0 ? 360 : 480) : new Date(clock.getTime() + dueMinutes * 60000);
+    s = rules.openJob(s, actor, { customerId: vehicle.customerId, vehicleId: vehicle.id, serviceId: services[i % services.length].id, technicianId: techs[i % techs.length].id, km: vehicle.km + 100, fuel: 4, complaint: ['Periyodik bakım ve sıvı kontrolü', 'Fren yaparken ses geliyor', 'Ön takımdan bozuk yolda ses geliyor', 'Klima performansı düşük'][i % 4], damages: [], belongings: 'Kurgusal demo: bagaj kontrol edildi', customerAck: true, promisedAt: promised.toISOString(), priority: !historical && activeIndex < (expansion ? 12 : 4) ? 'Acil' : 'Normal' }, start);
     const randomId = s.jobs.at(-1)!.id;
     if (target !== 'Kabul edildi') {
       s = rules.addInspection(s, actor, randomId, { item: 'Fren ve sıvı kontrolü', result: i % 3 ? 'Takip edilmeli' : 'Acil', note: 'Kurgusal demo kontrolü', customerVisible: true }, tick(15));
@@ -71,7 +77,7 @@ export function enrichFleet(before: State, clock = new Date()): State {
           if (['Son kontrol', 'Teslime hazır', 'Teslim edildi'].includes(target)) s = rules.moveJob(s, actor, randomId, 'Son kontrol', '', tick(65));
           if (['Teslime hazır', 'Teslim edildi'].includes(target)) s = rules.moveJob(s, actor, randomId, 'Teslime hazır', 'Son kontrol tamamlandı', tick(70));
           if (historical) {
-            s = rules.recordPayment(s, actor, randomId, { key: `fleet:${i}`, amount: rules.balance(rules.findJob(s, randomId)), method: (['Nakit', 'Kredi kartı', 'Havale/EFT'] as const)[i % 3], note: 'Kurgusal demo; gerçek ödeme değildir.' }, tick(400));
+            s = rules.recordPayment(s, actor, randomId, { key: expansion ? `fleet-expansion:${i}` : `fleet:${i}`, amount: rules.balance(rules.findJob(s, randomId)), method: (['Nakit', 'Kredi kartı', 'Havale/EFT'] as const)[i % 3], note: 'Kurgusal demo; gerçek ödeme değildir.' }, tick(400));
             s = rules.deliverJob(s, actor, randomId, { note: 'Kurgusal demo: işlemler müşteriye anlatıldı.', nextServiceDate: addDays(day, i % 35 - 10), nextServiceKm: vehicle.km + 10100, allowBalance: false }, tick(420));
           }
         }
@@ -95,25 +101,25 @@ export function enrichFleet(before: State, clock = new Date()): State {
     const vehicle = s.vehicles.find(v => v.id === id(`vehicle:${14 + i}`))!;
     const service = appointmentServices[i % appointmentServices.length];
     let added = false;
-    for (let d = 1 + Math.floor(i / 2); d <= 14 && !added; d++) {
+    for (let d = 1 + Math.floor(i / 2); d <= (expansion ? 28 : 14) && !added; d++) {
       const date = addDays(day, d);
-      if (!s.settings.workDays.includes(weekday(date))) continue;
+      if (!s.settings.workDays.includes(weekday(date)) || dayLoad(s, date).full) continue;
       if (s.appointments.some(a => a.vehicleId === vehicle.id && a.date === date && ['Bekliyor', 'Onaylı'].includes(a.status))) continue;
       for (let m = minutes(s.settings.workStart); m + service.duration <= minutes(s.settings.workEnd) && !added; m += 15) {
         if (m < minutes(s.settings.breakEnd) && m + service.duration > minutes(s.settings.breakStart)) continue;
         const time = `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
         for (const resource of s.settings.resources.filter(r => r.active)) {
           const slot = { id: appointmentId, date, time, duration: service.duration, resourceId: resource.id };
-          if (rules.findClash(s, slot)) continue;
+          if (!resourceFree(s, date, time, service.duration, resource.id)) continue;
           rules.validateSlot(s.settings, slot, clock);
           s = rules.requestAppointment(s, actor, { ...slot, customerId: vehicle.customerId, vehicleId: vehicle.id, serviceId: service.id, note: 'Kurgusal demo: yaklaşan bakım randevusu', source: i % 2 ? 'Telefon' : 'Şube' }, clock);
           s.appointments.at(-1)!.id = appointmentId;
-          s = rules.confirmAppointment(s, actor, appointmentId, clock);
+          if (!expansion || i % 4 !== 0) s = rules.confirmAppointment(s, actor, appointmentId, clock);
           added = true; break;
         }
       }
     }
-    assert.ok(added, '14 gün içinde randevu için uygun kapasite bulunamadı.');
+    assert.ok(added, 'Randevu için uygun kapasite bulunamadı.');
   }
   for (let i = 0; i < 12; i++) {
     if (s.reminders.some(r => r.id === id(`reminder:${i}`))) continue;
@@ -123,12 +129,12 @@ export function enrichFleet(before: State, clock = new Date()): State {
   for (let i = 0; i < 3; i++) {
     const itemId = id(`stock:${i}`);
     if (!(s.stockItems ?? []).some(v => v.id === itemId)) {
-      s = rules.upsertStockItem(s, actor, { code: `FILO-DEMO-${i}`, name: ['Demo motor yağı 5W-30', 'Demo yağ filtresi', 'Demo ön fren balatası'][i], unit: i ? 'adet' : 'lt', minimum: 500, active: true });
+      s = rules.upsertStockItem(s, actor, { code: `FILO-DEMO-${expansion ? 'EK-' : ''}${i}`, name: ['Demo motor yağı 5W-30', 'Demo yağ filtresi', 'Demo ön fren balatası'][i], unit: i ? 'adet' : 'lt', minimum: 500, active: true });
       s.stockItems!.at(-1)!.id = itemId;
     }
     for (let k = 0; k < 5; k++) {
       if ((s.stockMovements ?? []).some(m => m.id === id(`movement:${i}:${k}`))) continue;
-      s = rules.recordStockMovement(s, actor, { itemId, kind: k ? 'Çıkış' : 'Giriş', quantity: k ? 200 : 4000, reason: 'Kurgusal demo servis stok hareketi', ...(k ? { jobId: id(`job:${i * 5 + k}`) } : {}) }, at(addDays(day, -6 + k), '16:30'));
+      s = rules.recordStockMovement(s, actor, { itemId, kind: k ? 'Çıkış' : 'Giriş', quantity: k ? 200 : expansion && i > 0 ? 1000 : 4000, reason: 'Kurgusal demo servis stok hareketi', ...(k ? { jobId: id(`job:${i * 5 + k}`) } : {}) }, at(addDays(day, -6 + k), '16:30'));
       s.stockMovements!.at(-1)!.id = id(`movement:${i}:${k}`);
     }
     if (!(s.technicianAwards ?? []).some(a => a.id === id(`award:${i}`))) {
@@ -147,11 +153,12 @@ export function fleetAdditions(before: State, after: State) {
 export function displayModel(key: string) { return key.split(' ').map(w => /^[a-z]+$/.test(w) ? w[0].toUpperCase() + w.slice(1) : w).join(' ') }
 async function main() {
   const apply = process.argv.includes('--apply');
+  const expansion = process.argv.includes('--expansion');
   const clock = new Date();
   if (process.argv.includes('--seed')) {
     assert.ok(!apply, '--seed yalnız kuru çalışma içindir.');
-    const before = seed(clock), after = enrichFleet(before, clock);
-    assert.deepEqual(enrichFleet(after, new Date(clock.getTime() + 86400000)), after);
+    const before = seed(clock), after = enrichFleet(before, clock, expansion);
+    assert.deepEqual(enrichFleet(after, new Date(clock.getTime() + 86400000), expansion), after);
     console.log(JSON.stringify({ mode: 'dry-run', source: 'seed', additions: fleetAdditions(before, after) }));
     return;
   }
@@ -162,9 +169,9 @@ async function main() {
       // Default path is read-only; lock and persistence are apply-only.
       if (apply) await pg.query('select id from app_control where id=1 for update');
       const { state: before, revision } = await readState(pg);
-      const after = enrichFleet(before, clock), additions = fleetAdditions(before, after);
-      assert.deepEqual(enrichFleet(after, clock), after, 'Tekrar çalıştırma kayıt çoğaltmamalı.');
-      console.log(JSON.stringify({ mode: apply ? 'apply' : 'dry-run', source: 'database', additions }));
+      const after = enrichFleet(before, clock, expansion), additions = fleetAdditions(before, after);
+      assert.deepEqual(enrichFleet(after, clock, expansion), after, 'Tekrar çalıştırma kayıt çoğaltmamalı.');
+      console.log(JSON.stringify({ mode: apply ? 'apply' : 'dry-run', source: 'database', additions, delivery: deliveryCounts(after.jobs, clock.getTime()), delivered: after.jobs.filter(job => job.status === 'Teslim edildi').length }));
       if (apply && Object.values(additions).some(n => n > 0)) await writeState(pg, before, after, revision + 1);
     }, !apply);
   } finally { await db().end(); }

@@ -22,6 +22,10 @@
   min-height: 42px;
 }
 
+.registry > :global(.card) {
+  border-color: transparent;
+}
+
 .toolbar {
   display: flex;
   flex-wrap: wrap;
