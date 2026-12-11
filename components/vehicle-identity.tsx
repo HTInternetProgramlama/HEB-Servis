@@ -23,7 +23,7 @@ export function BrandMark({ brand }: { brand: string }) {
   else if (name === 'mercedes' || name === 'mercedes-benz') mark = <><circle cx="24" cy="24" r="21" /><path d="M24 4v20L7 35l17-11 17 11" /></>;
   else if (name === 'audi') mark = <>{[9, 19, 29, 39].map(x => <ellipse key={x} cx={x} cy="24" rx="8" ry="10" />)}</>;
   else if (name === 'toyota') mark = <><ellipse cx="24" cy="24" rx="22" ry="15" /><ellipse cx="24" cy="24" rx="8" ry="15" /><ellipse cx="24" cy="17" rx="17" ry="7" /></>;
-  else if (name === 'fiat') mark = <text x="24" y="33" textAnchor="middle" fontSize="27" fontWeight="900" fontFamily="Arial Narrow,Arial" letterSpacing="-2" fill="currentColor" stroke="none">FIAT</text>;
+  else if (name === 'fiat') mark = <text x="24" y="32" textAnchor="middle" textLength="40" lengthAdjust="spacingAndGlyphs" fontSize="25" fontWeight="900" fontFamily="Arial Narrow,Arial" fill="currentColor" stroke="none">FIAT</text>;
   else if (name === 'ford') mark = <><ellipse cx="24" cy="24" rx="23" ry="14" /><text x="24" y="30" textAnchor="middle" fontSize="17" fontStyle="italic" fontFamily="Georgia" fill="currentColor" stroke="none">Ford</text></>;
   else mark = <text x="24" y="31" textAnchor="middle" fontSize="19" fontWeight="700" fill="currentColor" stroke="none">{brand.slice(0, 2).toLocaleUpperCase('tr')}</text>;
   return <span className="brand-mark" title={brand}><svg viewBox="0 0 48 48" role="img" aria-label={`${brand}`} fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinejoin="round">{mark}</svg></span>;
