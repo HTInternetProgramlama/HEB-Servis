@@ -8,7 +8,6 @@ import { useStore } from './store';
 import { Icon, type IconName } from './icons';
 import { Avatar } from './ui';
 import { Plate } from './vehicle-identity';
-import { DriftLoader } from './car-art';
 import { Logo } from './brand-logo';
 import { useBranding } from './brand-theme';
 export { Logo } from './brand-logo';
@@ -19,7 +18,15 @@ interface NavItem { href: string; label: string; icon: IconName; perm?: Permissi
 interface Section { label: string; icon: IconName; pages: NavItem[] }
 
 export function Loading() {
-  return <div className="boot"><Logo /><DriftLoader label="Atölye hazırlanıyor…" /></div>;
+  return (
+    <div className="boot">
+      <Logo />
+      <div className="boot-status" role="status">
+        <span className="boot-indicator" aria-hidden="true"><Icon name="gauge" size={24} /></span>
+        <span>Atölye hazırlanıyor…</span>
+      </div>
+    </div>
+  );
 }
 
 export function StaffShell({ children }: { children: React.ReactNode }) {
