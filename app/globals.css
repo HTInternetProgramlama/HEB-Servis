@@ -380,6 +380,9 @@ code { font-family: var(--mono); font-size: 12px; background: var(--surface-3); 
 .plate.sm .plate-tr { width: 13px; font-size: 6px }
 .plate.sm .plate-no { font-size: 12px; padding: 0 5px }
 .vehicle-cell { display: flex; align-items: center; gap: 10px; min-width: 0 }
+.vehicle-cell-title { display: flex; align-items: center; flex-wrap: wrap; gap: 3px 8px }
+.vehicle-warranty { vertical-align: middle; gap: 4px }
+.vehicle-warranty .icon { flex: none }
 .vehicle-cell strong { display: block; font-weight: 500; white-space: nowrap }
 .vehicle-cell small { display: block; font-size: 12px; color: var(--muted); white-space: nowrap }
 a .vehicle-cell { color: var(--ink) }

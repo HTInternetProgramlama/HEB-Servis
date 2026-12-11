@@ -50,10 +50,10 @@ export function CarDrawing({ vehicle }: { vehicle: Pick<Vehicle, 'brand' | 'mode
   </figure>;
 }
 
-export function VehicleCell({ vehicle, sub, art = true }: { vehicle?: Vehicle; sub?: React.ReactNode; art?: boolean }) {
+export function VehicleCell({ vehicle, sub, badge, art = true }: { vehicle?: Vehicle; sub?: React.ReactNode; badge?: React.ReactNode; art?: boolean }) {
   if (!vehicle) return <span className="muted">Araç kaydı yok</span>;
   return <div className="vehicle-cell">
     {art && <span className="car-thumb" aria-hidden="true"><CarImage vehicle={vehicle} /></span>}
-    <div><strong>{vehicle.brand} {vehicle.model}</strong><span className="vehicle-sub"><Plate value={vehicle.plate} size="sm" /><small>{sub ?? `${vehicle.year} · ${vehicle.km.toLocaleString('tr-TR')} km`}</small></span></div>
+    <div><div className="vehicle-cell-title"><strong>{vehicle.brand} {vehicle.model}</strong>{badge}</div><span className="vehicle-sub"><Plate value={vehicle.plate} size="sm" /><small>{sub ?? `${vehicle.year} · ${vehicle.km.toLocaleString('tr-TR')} km`}</small></span></div>
   </div>;
 }

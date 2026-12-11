@@ -40,7 +40,7 @@ export function enrichFleet(before: State, clock = new Date(), expansion = false
     const customerId = id(`customer:${i}`);
     const existing = s.customers.find(c => c.id === customerId);
     if (existing) { assert.ok(demoEmail(existing.email), 'Demo kimliği gerçek müşteriye ait; işlem durduruldu.'); continue; }
-    s = rules.addCustomer(s, actor, { kind: i >= 25 ? 'Kurumsal' : 'Bireysel', name: expansion ? `${names[i]} (Demo)` : names[i], phone: `0500${String((expansion ? 7100000 : 7000000) + i)}`, email: `filo${i + 1}@${expansion ? 'genisletme.' : ''}filo.test`, address: 'Kurgusal demo adresi, Sivas', taxNo: i >= 25 ? String((expansion ? 9000000100 : 9000000000) + i) : '', preference: (['Telefon', 'SMS', 'E-posta'] as const)[i % 3], consent: true }, created);
+    s = rules.addCustomer(s, actor, { kind: i >= 25 ? 'Kurumsal' : 'Bireysel', name: names[i], phone: `0500${String((expansion ? 7100000 : 7000000) + i)}`, email: `filo${i + 1}@${expansion ? 'genisletme.' : ''}filo.test`, address: 'Kurgusal demo adresi, Sivas', taxNo: i >= 25 ? String((expansion ? 9000000100 : 9000000000) + i) : '', preference: (['Telefon', 'SMS', 'E-posta'] as const)[i % 3], consent: true }, created);
     s.customers.at(-1)!.id = customerId;
   }
   for (let i = 0; i < 45; i++) {
