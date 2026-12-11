@@ -11,8 +11,8 @@ export function Plate({ value, size }: { value: string; size?: 'sm' | 'lg' }) {
 }
 
 export function BrandMark({ brand }: { brand: string }) {
-  const name = brand.trim().toLocaleLowerCase('tr');
-  const asset = ({ dacia: 'dacia.svg', hyundai: 'hyundai.svg', peugeot: 'peugeot.svg' } as Record<string, string>)[name];
+  const name = brand.trim().toLocaleLowerCase('tr').replace(/ı/g, 'i');
+  const asset = ({ dacia: 'dacia.svg', hyundai: 'hyundai.svg', nissan: 'nissan.svg', peugeot: 'peugeot.svg' } as Record<string, string>)[name];
   if (asset) return <span className="brand-mark heb-brand-asset" title={brand}>
     {/* SVG dosyaları yerel sunulur; en-boy oranı korunur. */}
     <img src={`${pagesBasePath}/brand/${asset}`} alt={brand} width={48} height={48} draggable={false} />

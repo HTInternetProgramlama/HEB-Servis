@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
+  <title>Nissan</title>
+  <g fill="none" stroke="#161616" stroke-width="2">
+    <path d="M1 17h5.3a18.8 18.8 0 0 1 35.4 0H47M1 31h5.3a18.8 18.8 0 0 0 35.4 0H47"/>
+    <path d="M2.5 27.5v-7l5.5 7v-7m5 0v7m10-7h-4a1.75 1.75 0 0 0 0 3.5h2.25a1.75 1.75 0 0 1 0 3.5H17m15-7h-4a1.75 1.75 0 0 0 0 3.5h2.25a1.75 1.75 0 0 1 0 3.5H26m8.5 0 3-7 3 7m-5-2h4m3.5 2v-7l4.5 7v-7" stroke-linejoin="round" stroke-width="1.5"/>
+  </g>
+</svg>
