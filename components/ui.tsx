@@ -41,7 +41,7 @@ export function Button({ icon, children, variant = 'default', size, ...rest }: R
   return <button type="button" {...rest} className={`btn ${variant} ${size ?? ''} ${rest.className ?? ''}`}>{icon && <Icon name={icon} size={size === 'sm' ? 14 : 15} />}{children}</button>;
 }
 
-export function Modal({ open, title, sub, onClose, children, width = 560, footer }: { open: boolean; title: string; sub?: string; onClose: () => void; children: React.ReactNode; width?: number; footer?: React.ReactNode }) {
+export function Modal({ open, title, sub, onClose, children, width = 560, footer, closeLocked = false }: { open: boolean; title: string; sub?: string; onClose: () => void; children: React.ReactNode; width?: number; footer?: React.ReactNode; closeLocked?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);
   const last = useRef<HTMLElement | null>(null);
   useEffect(() => {
@@ -49,9 +49,9 @@ export function Modal({ open, title, sub, onClose, children, width = 560, footer
     if (open && !d.open) { last.current = document.activeElement as HTMLElement; d.showModal() }
     if (!open && d.open) { d.close(); last.current?.focus() }
   }, [open]);
-  return <dialog ref={ref} className="modal" style={{ width: `min(${width}px, calc(100vw - 24px))` }} onCancel={e => { e.preventDefault(); onClose() }} onClick={e => { if (e.target === ref.current) onClose() }}>
+  return <dialog ref={ref} className="modal" style={{ width: `min(${width}px, calc(100vw - 24px))` }} onCancel={e => { e.preventDefault(); if (!closeLocked) onClose() }} onClick={e => { if (!closeLocked && e.target === ref.current) onClose() }}>
     {open && <>
-      <header className="modal-head"><div><h2>{title}</h2>{sub && <p>{sub}</p>}</div><button type="button" className="icon-btn" aria-label="Kapat" onClick={onClose}><Icon name="x" /></button></header>
+      <header className="modal-head"><div><h2>{title}</h2>{sub && <p>{sub}</p>}</div>{!closeLocked && <button type="button" className="icon-btn" aria-label="Kapat" onClick={onClose}><Icon name="x" /></button>}</header>
       <div className="modal-body">{children}</div>
       {footer && <footer className="modal-foot">{footer}</footer>}
     </>}

@@ -5,6 +5,7 @@
 .method-pick button { display: grid; justify-items: start; gap: 2px; padding: 12px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); text-align: left; transition: border-color .15s, box-shadow .15s }
 .method-pick button .icon { color: var(--muted); margin-bottom: 4px }
 .method-pick button b { font-weight: 600 }
+.method-pick button b, .method-pick button small { min-width: 0; overflow-wrap: anywhere }
 .method-pick button small { font-size: 12px; color: var(--muted) }
 .method-pick button.active { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink) }
 .method-pick button.active .icon { color: var(--accent) }
@@ -15,6 +16,65 @@
 .pay-left { position: relative; border-radius: 10px; background: radial-gradient(120% 80% at 50% 100%, #dfe3e8 0, #eef0f3 55%, #f6f7f8 100%); overflow: hidden; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 28px }
 .pay-left::after { content: ''; position: absolute; left: 12%; right: 12%; bottom: 16px; height: 20px; border-radius: 50%; background: radial-gradient(closest-side, rgba(0, 0, 0, .18), transparent); pointer-events: none }
 .pay-right { display: flex; flex-direction: column; justify-content: center; min-width: 0 }
+.payment-illustration {
+  position: absolute;
+  z-index: 1;
+  inset: 0 12px 90px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.cash-animation { --cash: #186149; }
+.cash-tray, .transfer-end {
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 8px 22px #24385321;
+}
+.cash-tray { color: var(--cash); transform: translateY(25px); }
+.cash-note {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 38px;
+  border: 3px double #62a58b;
+  border-radius: 5px;
+  background: #d9f1e5;
+  color: var(--cash);
+  font: 700 20px var(--mono);
+  animation: cash-deposit 1.35s ease-in-out infinite;
+}
+.cash-note:nth-child(3) { animation-delay: .16s; }
+.cash-note:nth-child(4) { animation-delay: .32s; }
+@keyframes cash-deposit {
+  0% { opacity: 0; transform: translateY(-90px) rotate(-14deg); }
+  24%, 65% { opacity: 1; }
+  85%, 100% { opacity: 0; transform: translateY(21px) scale(.55); }
+}
+.transfer-animation { color: #24518c; }
+.transfer-track {
+  position: relative;
+  width: clamp(42px, 26%, 110px);
+  border-top: 2px dashed #8caed6;
+}
+.transfer-track i {
+  position: absolute;
+  top: -5px;
+  left: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #326cb5;
+  animation: transfer-packet 1.05s linear infinite;
+}
+.transfer-track i:nth-child(2) { animation-delay: .2s; }
+.transfer-track i:nth-child(3) { animation-delay: .4s; }
+@keyframes transfer-packet { to { left: calc(100% - 8px); } }
 .pay-device { position: relative; z-index: 1; animation: rise .55s cubic-bezier(.2, .8, .2, 1) backwards; transition: transform 2.5s cubic-bezier(.4, 0, .3, 1) }
 .pay-device.pos.step-print, .pay-device.pos.step-printed, .pay-device.pos.step-torn { transform: translateY(210px) }
 .pay-device.tprinter.step-print, .pay-device.tprinter.step-printed, .pay-device.tprinter.step-torn { transform: translateY(16px) }

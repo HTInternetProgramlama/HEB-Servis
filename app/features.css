@@ -286,7 +286,9 @@ tr.row-late > td { background: none }
 .board-meta { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; margin-top: auto; font-size: 12px; color: var(--muted) }
 .board-meta span { display: inline-flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .board-meta span:first-child { grid-column: 1 / -1 }
-.board-actions { display: flex; gap: 6px; padding: 8px 12px 10px; border-top: 1px solid var(--line); flex: 0 0 auto }
-.board-actions .btn { flex: 1 1 0; min-width: 0; justify-content: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 6px; padding-right: 6px }
+.board-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 132px), 1fr)); gap: 6px; padding: 8px 12px 10px; border-top: 1px solid var(--line); flex: 0 0 auto }
+.board-actions .btn { min-width: 0; min-height: 34px; height: auto; justify-content: space-between; white-space: normal; text-align: left; line-height: 1.25; padding: 6px 9px }
+.board-actions .btn span { min-width: 0; overflow-wrap: anywhere }
+.board-actions .btn .icon { flex: none }
 .board-empty { margin: 0; padding: 18px 8px; text-align: center; color: var(--muted); font-size: 13px }
 @media (max-width: 900px) { .board { grid-template-columns: repeat(5, 248px) } }
