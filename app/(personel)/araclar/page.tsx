@@ -8,7 +8,7 @@ import { useApp } from '@/components/store';
 import { Button, Card, Empty, PageHeader, Search, Status } from '@/components/ui';
 import { BrandMark, VehicleCell } from '@/components/vehicle-identity';
 import { VehicleForm } from '@/components/forms';
-import styles from './vehicles.module.css';
+import styles from '../registry.module.css';
 import { can } from '@/lib/rules';
 import { fmtDate, fold, normalizePlate, today } from '@/lib/format';
 
