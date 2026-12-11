@@ -53,18 +53,22 @@ export default function ReportsPage() {
     </div>
     <div className="report-layout">
       <aside className="report-controls no-print">
-        <div className="report-kinds" role="radiogroup" aria-label="Rapor türü">
-          {reportKinds.map(k => <button key={k.id} role="radio" aria-checked={kind === k.id} className={kind === k.id ? 'active' : ''} onClick={() => pick(k.id)}>
+        <div className="report-kinds" role="group" aria-labelledby="report-kind-heading">
+          <h2 id="report-kind-heading">Rapor türü</h2>
+          {reportKinds.map(k => <button key={k.id} type="button" aria-pressed={kind === k.id} className={kind === k.id ? 'active' : ''} onClick={() => pick(k.id)}>
             <span className="rk-icon"><Icon name={icons[k.id]} size={17} /></span><span><b>{k.title}</b><small>{k.sub}</small></span>
           </button>)}
         </div>
         <div className="report-range">
-          <span className="eyebrow">Dönem</span>
-          <div className="chips">{([[1, 'Bugün'], [7, '7 gün'], [30, '30 gün'], [90, '90 gün']] as const).map(([d, l]) => <button key={d} className={'chip ' + (from === addDays(today(), -(d - 1)) && to === today() ? 'on' : '')} onClick={() => preset(d)}>{l}</button>)}</div>
+          <h2>Dönem</h2>
+          <div className="chips">{([[1, 'Bugün'], [7, '7 gün'], [30, '30 gün'], [90, '90 gün']] as const).map(([d, l]) => {
+            const selected = from === addDays(today(), -(d - 1)) && to === today();
+            return <button key={d} type="button" aria-pressed={selected} className={'chip ' + (selected ? 'on' : '')} onClick={() => preset(d)}>{l}</button>;
+          })}</div>
           <label className="field"><span>Başlangıç</span><input type="date" value={from} max={to} onChange={e => e.target.value && setFrom(e.target.value)} /></label>
           <label className="field"><span>Bitiş</span><input type="date" value={to} min={from} max={today()} onChange={e => e.target.value && setTo(e.target.value)} /></label>
         </div>
-        <p className="report-hint"><Icon name="bulb" size={14} />PDF için yazdırma penceresinde hedef olarak <b>PDF olarak kaydet</b>i seçin. Belge A4 dikey, kenar boşluklu hazırlanır.</p>
+        <p className="report-hint"><Icon name="bulb" size={14} /><span>Yazdırma penceresinde hedef olarak <b>PDF olarak kaydet</b> seçeneğini kullanın.</span></p>
       </aside>
       <div className="report-stage" ref={stage} style={{ ['--paper-zoom' as string]: zoom }}><ReportDoc kind={kind} r={r} state={state} by={actor.name} /></div>
     </div>
