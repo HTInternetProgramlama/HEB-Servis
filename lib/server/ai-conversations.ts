@@ -1,6 +1,6 @@
 import {
   conversationModes, conversationPageSize, conversationTurnLimit,
-  type Conversation, type ConversationMessage, type ConversationMode, type ConversationSummary,
+  type Conversation, type ConversationMessage, type ConversationMode, type ConversationSummary, type InspectionContext,
 } from '../ai-conversations';
 import { can } from '../rules';
 import type { Actor } from '../types';
@@ -45,8 +45,11 @@ export async function getConversation(actor: Actor, id: unknown): Promise<Conver
   return conversation(row);
 }
 
-export async function appendConversation(actor: Actor, mode: ConversationMode, previous: Conversation | null, user: string, reply: Omit<ConversationMessage, 'role'>) {
-  const messages: ConversationMessage[] = [{ role: 'user', text: user }, { role: 'assistant', ...reply }];
+export async function appendConversation(actor: Actor, mode: ConversationMode, previous: Conversation | null, user: string, reply: Omit<ConversationMessage, 'role'>, inspectionContext?: InspectionContext) {
+  const messages: ConversationMessage[] = [
+    { role: 'user', text: user, ...(!previous && inspectionContext ? { inspectionContext } : {}) },
+    { role: 'assistant', ...reply },
+  ];
   const encoded = JSON.stringify(messages);
   const { rows: [row] } = previous
     ? await db().query<ConversationRow>(

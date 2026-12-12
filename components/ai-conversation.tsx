@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useId, useRef, useState } from 'react';
 import {
-  conversationLabels, conversationTurnLimit, messageLimit, type EntryMode,
+  conversationInspectionContext, conversationLabels, conversationTurnLimit, messageLimit, sameInspectionContext, type EntryMode, type InspectionContext,
   type Conversation, type ConversationMode, type ConversationSummary, type EntryDraft,
 } from '@/lib/ai-conversations';
 import { fmtDateTime } from '@/lib/format';
@@ -13,6 +13,7 @@ const endpoint = '/api/ai/conversations';
 export const conversationHistoryEvent = 'heb:conversation-history';
 export interface ConversationHistoryRequest {
   mode?: EntryMode;
+  inspectionContext?: InspectionContext;
   onResume?: (session: Conversation) => void;
 }
 export function openConversationHistory(request: ConversationHistoryRequest) {
@@ -26,22 +27,23 @@ async function request<T>(query = '', init?: RequestInit): Promise<T> {
   return data as T;
 }
 
-export function sendConversationMessage(mode: ConversationMode, text: string, sessionId?: string) {
+export function sendConversationMessage(mode: ConversationMode, text: string, sessionId?: string, inspectionContext?: InspectionContext) {
   return request<{ session: Conversation; action?: { href: string; label: string }; engine?: string; ai?: boolean; notice?: string }>('', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ mode, text, sessionId }),
+    body: JSON.stringify({ mode, text, sessionId, inspectionContext }),
   });
 }
 
 export function AiConversation({
   mode, initialText = '', initialSession, placeholder = 'Mesajınızı yazın', suggestions,
-  layout = 'page', historyMode, onOpenHistory, onResume, onAccept, onSent,
+  layout = 'page', historyMode, inspectionContext, onOpenHistory, onResume, onAccept, onSent,
 }: {
   mode?: ConversationMode;
   initialText?: string;
   initialSession?: Conversation;
   layout?: 'page' | 'inline' | 'help';
   historyMode?: EntryMode;
+  inspectionContext?: InspectionContext;
   onOpenHistory?: () => void;
   onResume?: (session: Conversation) => void;
   placeholder?: string;
@@ -125,7 +127,7 @@ export function AiConversation({
     setPending(message);
     setError('');
     try {
-      const reply = await sendConversationMessage(activeMode, message, session?.id);
+      const reply = await sendConversationMessage(activeMode, message, session?.id, inline ? inspectionContext : undefined);
       setSession(reply.session);
       setText('');
       setReload(value => value + 1);
@@ -165,12 +167,14 @@ export function AiConversation({
           <Button size="sm" variant="ghost" icon="clock" disabled={busy} onClick={onOpenHistory}>Geçmiş oturumlar</Button>
         </div>
       </div>}
-      {onResume && session && session.mode === historyMode && <div className={styles.resume}>
+      {onResume && session && session.mode === historyMode && sameInspectionContext(inspectionContext, conversationInspectionContext(session)) && <div className={styles.resume}>
         <Button size="sm" icon="arrow" disabled={busy} onClick={() => onResume(session)}>Bu oturumu formda sürdür</Button>
       </div>}
       <div className={styles.log} ref={log} role="log" aria-label="Sohbet mesajları">
         {!session && !pending && <div>
-          <p className="small muted">{inline ? 'Notlarınızı yazın. Asistan, verdiğiniz bilgilerle forma ekleyebileceğiniz bir taslak hazırlar.' : activeMode ? 'Bir mesaj yazın veya önceki bir sohbeti açın.' : 'Okumak veya sürdürmek için bir oturum seçin.'}</p>
+          <p className="small muted">{inline ? (inspectionContext ? 'Asistan seçili bulguyu ve kayıtlı işlem notlarını kullanır.' : 'Notlarınızı yazın. Asistan, verdiğiniz bilgilerle forma ekleyebileceğiniz bir taslak hazırlar.') : activeMode ? 'Bir mesaj yazın veya önceki bir sohbeti açın.' : 'Okumak veya sürdürmek için bir oturum seçin.'}</p>
+          {inline && inspectionContext && mode === 'repair' && !text.trim() && <Button size="sm" icon="check"
+            onClick={() => void send('Seçili bulguya yönelik onarımı tamamladık. Onarım taslağı hazırla.')}>Onarım tamamlandı, taslak hazırla</Button>}
           {suggestions && <div className="chips">{suggestions.map(value => <button key={value} type="button" className="chip" onClick={() => { setText(value); void send(value); }} disabled={busy}>{value}</button>)}</div>}
         </div>}
         {session?.messages.map((message, index) => <article key={index} className={message.role === 'user' ? styles.user : styles.assistant}>

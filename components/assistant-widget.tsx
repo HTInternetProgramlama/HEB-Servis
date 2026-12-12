@@ -152,7 +152,7 @@ function Widget({ state, actor }: { state: State; actor: Actor }) {
       </form>
     </section>}
     {history && <Modal open title="Yardım masası" sub="Geçmiş oturumlar" width={640} onClose={closeHistory}>
-      <AiConversation layout="help" historyMode={history.mode}
+      <AiConversation layout="help" historyMode={history.mode} inspectionContext={history.inspectionContext}
         onResume={history.onResume && (session => {
           const resume = history.onResume;
           setHistory(null);

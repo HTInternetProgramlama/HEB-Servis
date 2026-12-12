@@ -1,6 +1,6 @@
 'use client';
 import { useId, useRef, useState } from 'react';
-import { messageLimit, type Conversation, type EntryDraft, type EntryMode } from '@/lib/ai-conversations';
+import { conversationInspectionContext, messageLimit, sameInspectionContext, type Conversation, type EntryDraft, type EntryMode, type InspectionContext } from '@/lib/ai-conversations';
 import { AiConversation, openConversationHistory } from './ai-conversation';
 import { Button } from './ui';
 import styles from './ai-conversation.module.css';
@@ -12,9 +12,10 @@ const placeholders: Record<EntryMode, string> = {
   verify: 'Ör. Fren sesi son kontrolde tekrarlanmadı.',
 };
 
-export function EntryAssistant({ mode, currentText, onAccept }: {
+export function EntryAssistant({ mode, currentText, inspectionContext, onAccept }: {
   mode: EntryMode;
   currentText: string;
+  inspectionContext?: InspectionContext;
   onAccept: (draft: EntryDraft) => void;
 }) {
   const panelId = useId();
@@ -40,12 +41,13 @@ export function EntryAssistant({ mode, currentText, onAccept }: {
       {open ? 'Yazım yardımını kapat' : 'Yapay zekâ ile yaz'}
     </Button>
     {initialText !== null && <div id={panelId} ref={panel} className={styles.inlineEntry} hidden={!open}>
-      <AiConversation key={restored?.version ?? 0} layout="inline" mode={mode}
+      <AiConversation key={restored?.version ?? 0} layout="inline" mode={mode} inspectionContext={inspectionContext}
         placeholder={placeholders[mode]} initialText={restored ? '' : initialText} initialSession={restored?.session}
         onOpenHistory={() => openConversationHistory({
           mode,
+          inspectionContext,
           onResume: session => {
-            if (session.mode !== mode || !panel.current?.isConnected) return;
+            if (session.mode !== mode || !panel.current?.isConnected || !sameInspectionContext(inspectionContext, conversationInspectionContext(session))) return;
             setRestored(previous => ({ session, version: (previous?.version ?? 0) + 1 }));
             setApplied(false);
             setOpen(true);

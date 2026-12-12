@@ -108,7 +108,8 @@ function WorkForm({ job, inspection, step }: { job: Job; inspection: Inspection;
       <textarea rows={3} required minLength={3} maxLength={300} value={note} onChange={e => setNote(e.target.value)}
         placeholder={repair ? 'Ör. Ön fren balataları değiştirildi.' : 'Ör. Son kontrolde fren sesi tekrarlanmadı.'} />
     </Field>
-    <EntryAssistant mode={step} currentText={note} onAccept={draft => setNote(draft.note)} />
+    <EntryAssistant mode={step} currentText={note}
+      inspectionContext={{ jobId: job.id, inspectionId: inspection.id }} onAccept={draft => setNote(draft.note)} />
     {repair && <fieldset className={styles.parts}>
       <legend>Kullanılan parçalar</legend>
       <p className="small muted">{available.some(item => item.balance > 0) ? 'Seçilen miktarlar onarım kaydedildiğinde stoktan düşülür.' : 'Kullanılabilir stok yok.'}</p>

@@ -11,7 +11,18 @@ export const conversationLabels: Record<ConversationMode, string> = {
 };
 
 export interface EntryDraft { item: string; note: string; result: InspectionResult | null }
+export interface InspectionContext { jobId: string; inspectionId: string }
+
+export function conversationInspectionContext(session?: Conversation | null) {
+  return session?.messages[0]?.inspectionContext;
+}
+
+export function sameInspectionContext(a?: InspectionContext, b?: InspectionContext) {
+  return a?.jobId === b?.jobId && a?.inspectionId === b?.inspectionId;
+}
+
 export interface ConversationMessage {
+  inspectionContext?: InspectionContext;
   role: 'user' | 'assistant';
   text: string;
   draft?: EntryDraft;
