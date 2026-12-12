@@ -1,0 +1,79 @@
+.layout {
+  display: grid;
+  grid-template-columns: minmax(160px, 1fr) minmax(0, 2fr);
+  align-items: start;
+  gap: 14px;
+}
+
+.findings, .steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.findings button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 0;
+  border-inline-start: 3px solid transparent;
+  background: var(--surface);
+  color: var(--ink);
+  text-align: start;
+  cursor: pointer;
+}
+
+.findings li + li { border-top: 1px solid var(--line); }
+.findings button:hover { background: var(--surface-2); }
+.findings button[aria-pressed='true'] { background: var(--accent-soft); border-inline-start-color: var(--accent); }
+.findings button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.findings small { display: block; margin-top: 3px; color: var(--muted); }
+.findings button > span { min-width: 0; overflow-wrap: anywhere; }
+.findings button > svg { flex: none; }
+
+.steps > li {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+}
+
+.steps > li + li {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.stepIcon {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  border-radius: 9px;
+  background: var(--surface-2);
+  color: var(--ink-2);
+}
+
+.steps h3 { margin: 0 0 4px; font-size: 14px; }
+.steps p { margin: 0 0 4px; overflow-wrap: anywhere; }
+.form { display: grid; gap: 10px; margin-top: 10px; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 12px; }
+.parts { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 10px; border: 1px solid var(--line); border-radius: var(--radius); }
+.parts legend { padding: 0 4px; font-weight: 600; }
+.parts > button { justify-self: start; }
+.partRow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(65px, 96px) auto; gap: 8px; align-items: end; }
+.partRow select { min-width: 0; }
+.usedParts { list-style: none; margin: 8px 0 0; padding: 0; border-top: 1px solid var(--line); }
+.usedParts li { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 12px; }
+.usedParts strong { flex: none; }
+
+@media (max-width: 1100px) {
+  .layout { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 520px) {
+  .partRow { grid-template-columns: minmax(0, 1fr) auto; }
+  .partRow > :first-child { grid-column: 1 / -1; }
+}

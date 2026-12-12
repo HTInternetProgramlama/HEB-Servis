@@ -4,9 +4,15 @@ import { inspectionResults, type InspectionResult } from '@/lib/types';
 import { Button, Field, FormError } from './ui';
 
 type Draft = { item: string; note: string; result: InspectionResult | null };
+const entryCopy = {
+  inspection: { label: 'Gözleminizi kendi cümlelerinizle yazın', placeholder: 'Ör. Fren yapınca bir ses geliyor, parçanın adını bilmiyorum.', draft: 'Ölçüm / açıklama' },
+  intake: { label: 'Gözleminizi kendi cümlelerinizle yazın', placeholder: 'Ör. Fren yapınca bir ses geliyor, parçanın adını bilmiyorum.', draft: 'Müşteri şikâyeti / talebi' },
+  repair: { label: 'Yaptığınız işlemi kendi cümlelerinizle yazın', placeholder: 'Ör. Ön balataları değiştirdim.', draft: 'Onarım açıklaması' },
+  verify: { label: 'Son kontrolde neyi doğruladığınızı yazın', placeholder: 'Ör. Kontrolde fren sesi tekrarlanmadı.', draft: 'Son kontrol açıklaması' },
+};
 
 export function EntryAssistant({ mode, currentText, onAccept }: {
-  mode: 'inspection' | 'intake';
+  mode: keyof typeof entryCopy;
   currentText: string;
   onAccept: (draft: Draft) => void;
 }) {
@@ -17,6 +23,7 @@ export function EntryAssistant({ mode, currentText, onAccept }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [applied, setApplied] = useState(false);
+  const copy = entryCopy[mode];
 
   function close() {
     setOpen(false);
@@ -60,8 +67,8 @@ export function EntryAssistant({ mode, currentText, onAccept }: {
     {applied && <p className="small muted" role="status">Taslak forma eklendi. Alanları düzenleyebilirsiniz.</p>}
     <div id={panelId} hidden={!open}>
       {open && <div className="ai-panel">
-        <Field label="Gözleminizi kendi cümlelerinizle yazın">
-          <textarea rows={2} maxLength={800} value={text} disabled={busy} placeholder="Ör. Fren yapınca bir ses geliyor, parçanın adını bilmiyorum."
+        <Field label={copy.label}>
+          <textarea rows={2} maxLength={800} value={text} disabled={busy} placeholder={copy.placeholder}
             onChange={e => { setText(e.target.value); setDraft(null); setError(''); }} />
         </Field>
         <div>
@@ -70,7 +77,7 @@ export function EntryAssistant({ mode, currentText, onAccept }: {
         <FormError error={error} />
         {draft && <div className="stack" aria-live="polite">
           {mode === 'inspection' && <p className="small"><strong>Kontrol maddesi</strong><br />{draft.item}</p>}
-          <p className="small"><strong>{mode === 'inspection' ? 'Ölçüm / açıklama' : 'Müşteri şikâyeti / talebi'}</strong><br />{draft.note}</p>
+          <p className="small"><strong>{copy.draft}</strong><br />{draft.note}</p>
           {draft.result && <p className="small"><strong>Önerilen sonuç</strong><br />{draft.result}</p>}
           <div className="form-actions">
             <Button size="sm" variant="primary" onClick={() => { onAccept(draft); close(); setApplied(true); }}>Kabul et ve doldur</Button>

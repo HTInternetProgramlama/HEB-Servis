@@ -73,10 +73,13 @@ test('portal hassas değerlendirmeler, notlar, stok ve ödülleri almaz; teknisy
   const s = evaluateCustomer(seed(), admin, { customerId: customer.customerId!, punctuality: 1, payment: 2, communication: 3, reason: 'Gizli müşteri gerekçesi' });
   const view = visibleState(s, customer);
   for (const key of ['notes', 'evaluations', 'stockItems', 'stockMovements', 'technicianAwards'] as const) assert.equal(view[key]!.length, 0);
+  assert.equal(view.repairStock, undefined);
   assert.ok(!JSON.stringify(view).includes('Gizli müşteri gerekçesi'));
   const techView = visibleState(s, tech);
   assert.ok(techView.technicianAwards!.every(a => a.technicianId === tech.userId));
   assert.equal(techView.stockMovements!.length + techView.stockItems!.length, 0);
+  assert.deepEqual(techView.repairStock, s.stockItems!.filter(i => i.active)
+    .map(({ id, code, name, unit }) => ({ id, code, name, unit, balance: stockBalance(s, id) })));
 });
 test('yeni komutlar sunucu alan doğrulamasından geçer, kimlik/rol enjeksiyonu reddedilir', () => {
   assert.equal(validCommand({ name: 'upsertStockItem', args: [stockInput] }), true);
@@ -84,6 +87,9 @@ test('yeni komutlar sunucu alan doğrulamasından geçer, kimlik/rol enjeksiyonu
   const movement = { itemId: 'stock', kind: 'Giriş', quantity: 100, reason: 'Test' };
   assert.equal(validCommand({ name: 'recordStockMovement', args: [movement] }), true);
   assert.equal(validCommand({ name: 'recordStockMovement', args: [{ ...movement, by: 'admin' }] }), false);
+  const part = { itemId: 'stock', quantity: 100 };
+  assert.equal(validCommand({ name: 'recordInspectionRepairWithParts', args: ['job', 'finding', 'Onarım', [part]] }), true);
+  assert.equal(validCommand({ name: 'recordInspectionRepairWithParts', args: ['job', 'finding', 'Onarım', [{ ...part, kind: 'Giriş' }]] }), false);
   assert.equal(validCommand({ name: 'awardTechnician', args: [{ technicianId: tech.userId, badge: 'root', title: 'Test', reason: 'Test ödülü', reward: '' }] }), false);
 });
 test('ilişkisel kayıt dönüşümü yeni alanları kayıpsız saklar ve genel değerlendirmede NULL iş emri kullanır', async () => {

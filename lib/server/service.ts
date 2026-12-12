@@ -68,6 +68,8 @@ export function visibleState(s: State, a: Actor): State {
     appointments: a.role === 'customer' ? s.appointments.filter(x => x.customerId === a.customerId) : [],
     jobs, notes: [], evaluations: [], catalog: [], reminders: [], audit: [],
     stockItems: [], stockMovements: [],
+    repairStock: a.role === 'technician' ? (s.stockItems ?? []).filter(i => i.active)
+      .map(({ id, code, name, unit }) => ({ id, code, name, unit, balance: rules.stockBalance(s, id) })) : undefined,
     technicianAwards: a.role === 'technician' ? (s.technicianAwards ?? []).filter(x => x.technicianId === a.userId) : [],
   };
 }

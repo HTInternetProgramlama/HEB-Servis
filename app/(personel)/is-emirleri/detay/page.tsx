@@ -1,6 +1,7 @@
 'use client';
 import { detailHref } from '@/lib/routes';
 import { InspectionPhoto } from '@/components/inspection-photo';
+import { InspectionRepairs } from '@/components/inspection-repairs';
 import { Suspense, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams, useRouter } from 'next/navigation';
@@ -16,13 +17,13 @@ import { DamageMap, DeliveryForm, EvaluationForm, FuelGauge, LineForm } from '@/
 import { EntryAssistant } from '@/components/entry-assistant';
 import {
   addInspection, allowedMoves, amountDue, amountPaid, approvedEstimate, balance, can, createEstimateDraft, decideEstimate, estimateTotals,
-  latestEstimate, lineTotals, moveJob, reassignJob, recordInspectionRepair, removeLine, sendEstimate, serviceName, setEstimateNote, staffName, technicians, toggleInspectionVisibility,
+  latestEstimate, lineTotals, moveJob, reassignJob, removeLine, sendEstimate, serviceName, setEstimateNote, staffName, technicians, toggleInspectionVisibility,
 } from '@/lib/commands';
 import { generateTechnicalDraft, type Suggestion } from '@/lib/advisor';
 import { fmtDate, fmtDateTime, km, money, qtyText } from '@/lib/format';
-import { inspectionResults, type Channel, type Estimate, type Inspection, type InspectionResult, type Job, type JobStatus } from '@/lib/types';
+import { inspectionResults, type Channel, type Estimate, type InspectionResult, type Job, type JobStatus } from '@/lib/types';
 
-type Tab = 'overview' | 'inspection' | 'estimate' | 'payments' | 'history';
+type Tab = 'overview' | 'inspection' | 'repair' | 'estimate' | 'payments' | 'history';
 const flow: JobStatus[] = ['Kabul edildi', 'İnceleniyor', 'Onay bekliyor', 'İşlemde', 'Son kontrol', 'Teslime hazır', 'Teslim edildi'];
 
 export default function Page() {
@@ -34,6 +35,7 @@ function JobDetail() {
   const { state, actor, run } = useApp();
   const router = useRouter();
   const [tab, setTab] = useState<Tab>('overview');
+  const [repairId, setRepairId] = useState<string | null>(null);
   const [modal, setModal] = useState<'' | 'payment' | 'deliver' | 'evaluate' | 'cancel' | 'move'>('');
   const [pendingMove, setPendingMove] = useState<JobStatus | null>(null);
   const job = state.jobs.find(j => j.id === id);
@@ -70,11 +72,13 @@ function JobDetail() {
     <div className="detail-layout">
       <div className="detail-main">
         <Tabs value={tab} onChange={setTab} items={[
-          ['overview', 'Kabul bilgileri'], ['inspection', 'Kontrol bulguları', job.inspections.length], ['estimate', 'Teklif', job.estimates.length],
+          ['overview', 'Kabul bilgileri'], ['inspection', 'Kontrol bulguları', job.inspections.length],
+          ['repair', 'Onarım', job.inspections.filter(i => i.result !== 'Uygun' && !i.repair?.verification).length], ['estimate', 'Teklif', job.estimates.length],
           ...(showMoney ? [['payments', 'Tahsilat', job.payments.length] as [Tab, string, number]] : []), ['history', 'Durum geçmişi', job.history.length],
         ]} />
         {tab === 'overview' && <Overview job={job} />}
-        {tab === 'inspection' && <Inspections key={job.id} job={job} />}
+        {tab === 'inspection' && <Inspections key={job.id} job={job} onOpenRepair={inspectionId => { setRepairId(inspectionId); setTab('repair'); }} />}
+        {tab === 'repair' && <InspectionRepairs key={job.id} job={job} selectedId={repairId} onSelect={setRepairId} />}
         {tab === 'estimate' && <EstimatePanel job={job} />}
         {tab === 'payments' && showMoney && <Payments job={job} onAdd={() => setModal('payment')} />}
         {tab === 'history' && <Card flush><ol className="timeline">{[...job.history].reverse().map((h, i) => <li key={i}><Status value={h.status} /><div><strong>{h.by}</strong>{h.note && <p>{h.note}</p>}</div><time>{fmtDateTime(h.at)}</time></li>)}</ol></Card>}
@@ -144,31 +148,15 @@ function Overview({ job }: { job: Job }) {
   </div>;
 }
 
-function InspectionRepairDetails({ inspection, onRecord }: { inspection: Inspection; onRecord?: () => void }) {
-  const repair = inspection.repair;
-  const verification = repair?.verification;
-  return <div className="small mt">
-    <span className={`tag ${verification ? 'green' : repair ? 'blue' : 'slate'}`}>
-      {verification ? 'Son kontrolde doğrulandı' : repair ? 'Onarıldı' : 'Onarım kaydı yok'}
-    </span>
-    {repair && <div className="cell-sub"><strong>Onarım:</strong> {repair.note} · {repair.by} · {fmtDateTime(repair.at)}</div>}
-    {verification && <div className="cell-sub"><strong>Son kontrol:</strong> {verification.note} · {verification.by} · {fmtDateTime(verification.at)}</div>}
-    {onRecord && !verification && <div><Button size="sm" variant="link" onClick={onRecord}>{repair ? 'Son kontrolü doğrula' : 'Onarımı kaydet'}</Button></div>}
-  </div>;
-}
-
-function Inspections({ job }: { job: Job }) {
+function Inspections({ job, onOpenRepair }: { job: Job; onOpenRepair: (inspectionId: string) => void }) {
   const { state, actor, run } = useApp();
   const { error, busy, submit } = useFormRunner();
   const [entry, setEntry] = useState({ item: '', note: '', result: '' });
   const [entryVersion, setEntryVersion] = useState(0);
-  const [repairId, setRepairId] = useState<string | null>(null);
   const [draft, setDraft] = useState<(ReturnType<typeof generateTechnicalDraft> & { causes?: string[]; ai?: boolean; notice?: string }) | null>(null);
   const [thinking, setThinking] = useState(false);
   const [picked, setPicked] = useState<Set<number>>(new Set());
   const writable = can(actor, 'inspection.write') && !['Teslim edildi', 'İptal'].includes(job.status);
-  const repairFinding = job.inspections.find(i => i.id === repairId);
-  const repairStep = repairFinding?.repair ? 'verify' : 'repair';
   const vehicle = state.vehicles.find(v => v.id === job.vehicleId)!;
 
   async function makeDraft() {
@@ -196,7 +184,7 @@ function Inspections({ job }: { job: Job }) {
         <thead><tr><th>Kontrol maddesi</th><th>Sonuç</th><th className="hide-sm">Açıklama</th><th className="hide-sm">Kaydeden</th><th>Müşteri</th></tr></thead>
         <tbody>{job.inspections.map(i => <tr key={i.id}>
           <td><strong>{i.item}</strong><InspectionPhoto id={i.id} hasPhoto={!!i.photoPath} writable={writable} />{i.source === 'Ön değerlendirme' && <small className="cell-sub">Ön değerlendirmeden</small>}
-            {i.result !== 'Uygun' && <InspectionRepairDetails inspection={i} onRecord={writable ? () => setRepairId(i.id) : undefined} />}
+            {i.result !== 'Uygun' && <div><Button size="sm" variant="link" onClick={() => onOpenRepair(i.id)}>Onarım kaydına git</Button></div>}
           </td>
           <td><Status value={i.result} /></td>
           <td className="hide-sm small">{i.note || '—'}</td>
@@ -205,14 +193,6 @@ function Inspections({ job }: { job: Job }) {
         </tr>)}</tbody>
       </table> : <Empty icon="clipboard" title="Henüz bulgu kaydedilmedi" />}
     </Card>
-
-    {writable && repairFinding && !repairFinding.repair?.verification && <ReasonModal
-      title={repairStep === 'repair' ? 'Onarımı kaydet' : 'Son kontrolü doğrula'}
-      label={repairStep === 'repair' ? 'Yapılan onarım' : 'Son kontrolde ne doğrulandı?'}
-      required onClose={() => setRepairId(null)}
-      onSubmit={note => run((s, a) => recordInspectionRepair(s, a, job.id, repairFinding.id, repairStep, note),
-        repairStep === 'repair' ? 'Bulgu onarımı kaydedildi' : 'Bulgu son kontrolde doğrulandı', job.no)}
-    />}
 
     {writable && <Card title="Bulgu ekle">
       <form className="form" onSubmit={e => {

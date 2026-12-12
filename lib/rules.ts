@@ -3,7 +3,7 @@ import { validWarrantyDate } from './warranty';
 import type {
   Actor, Appointment, Channel, CatalogItem, Customer, CustomerNote, Damage, Estimate, EstimateLine, Evaluation,
   Inspection, InspectionRepairStep, InspectionResult, Job, JobPriority, JobStatus, NoteCategory, Payment, PaymentMethod, ReminderResult, Role,
-  Settings, State, User, Vehicle, StockItem, StockMovement, TechnicianAward,
+  Settings, State, User, Vehicle, RepairPartInput, StockItem, StockMovement, TechnicianAward,
 } from './types';
 import { appearanceOptions, type AppearanceKey, isHex, isLogo, LOGO_MAX_CHARS, normalizeBranding } from './branding';
 import { addMonths, minutes, normalizePlate, nowIso, today, uid, weekday } from './format';
@@ -347,6 +347,23 @@ export function toggleInspectionVisibility(state: State, actor: Actor, jobId: st
   return patchJob(state, jobId, j => ({ ...j, inspections: j.inspections.map(i => i.id === inspectionId ? { ...i, customerVisible: !i.customerVisible } : i) }));
 }
 
+export function recordInspectionRepairWithParts(state: State, actor: Actor, jobId: string, inspectionId: string, note: string, parts: RepairPartInput[], clock = new Date()): State {
+  let next = recordInspectionRepair(state, actor, jobId, inspectionId, 'repair', note, clock);
+  if (!parts.length) return next;
+  ensure(parts.length <= 20, 'Bir onarıma en fazla 20 farklı stok kalemi ekleyin.');
+  ensure(new Set(parts.map(part => part.itemId)).size === parts.length, 'Her stok kalemini bir kez seçin.');
+  const inspection = findJob(next, jobId).inspections.find(i => i.id === inspectionId)!;
+  const used = parts.map(part => {
+    const item = activeStockItem(next, part.itemId);
+    next = applyStockMovement(next, actor, {
+      ...part, kind: 'Çıkış', jobId, reason: `Onarım: ${inspection.item}`,
+    }, clock);
+    return { ...part, code: item.code, name: item.name, unit: item.unit };
+  });
+  return patchJob(next, jobId, job => ({ ...job, inspections: job.inspections.map(i =>
+    i.id === inspectionId ? { ...i, repair: { ...inspection.repair!, parts: used } } : i) }));
+}
+
 /* ───────────── Teklif ───────────── */
 
 export function lineTotals(line: Pick<EstimateLine, 'qty' | 'unitPrice' | 'discountPct'>) {
@@ -520,7 +537,8 @@ export function evaluateCustomer(state: State, actor: Actor, input: { customerId
 
 /* ───────────── Stok ve teknisyen ödülleri ───────────── */
 export function stockBalance(state: State, itemId: string) {
-  return (state.stockMovements ?? []).filter(m => m.itemId === itemId).reduce((sum, m) => sum + (m.kind === 'Giriş' ? m.quantity : -m.quantity), 0);
+  const startingBalance = state.repairStock?.find(item => item.id === itemId)?.balance ?? 0;
+  return (state.stockMovements ?? []).filter(m => m.itemId === itemId).reduce((sum, m) => sum + (m.kind === 'Giriş' ? m.quantity : -m.quantity), startingBalance);
 }
 export function lowStockItems(state: State) {
   return (state.stockItems ?? []).filter(i => i.active && stockBalance(state, i.id) <= i.minimum);
@@ -541,14 +559,21 @@ export function upsertStockItem(state: State, actor: Actor, input: Omit<StockIte
 }
 export function recordStockMovement(state: State, actor: Actor, input: Omit<StockMovement, 'id' | 'at' | 'by'>, clock = new Date()): State {
   need(actor, 'stock.write');
-  const item = (state.stockItems ?? []).find(i => i.id === input.itemId);
-  ensure(item?.active, 'Aktif bir stok kartı seçin.');
+  return applyStockMovement(state, actor, input, clock);
+}
+function activeStockItem(state: State, itemId: string) {
+  const item = state.stockItems?.find(i => i.id === itemId && i.active) ?? state.repairStock?.find(i => i.id === itemId);
+  ensure(item, 'Aktif bir stok kartı seçin.');
+  return item;
+}
+function applyStockMovement(state: State, actor: Actor, input: Omit<StockMovement, 'id' | 'at' | 'by'>, clock: Date): State {
+  const item = activeStockItem(state, input.itemId);
   ensure(input.kind === 'Giriş' || input.kind === 'Çıkış', 'Geçerli hareket türü seçin.');
   ensure(Number.isSafeInteger(input.quantity) && input.quantity > 0 && input.quantity <= 100_000_000, 'Miktar sıfırdan büyük ve en fazla 1.000.000 olmalı.');
   ensure(input.reason.trim().length >= 3 && input.reason.trim().length <= 500, 'Hareket gerekçesi 3–500 karakter olmalı.');
   if (input.jobId) findJob(state, input.jobId);
   const nextBalance = stockBalance(state, input.itemId) + (input.kind === 'Giriş' ? input.quantity : -input.quantity);
-  ensure(nextBalance >= 0, 'Yetersiz stok: çıkış miktarı mevcut stoktan fazla olamaz.');
+  ensure(nextBalance >= 0, `Yetersiz stok: ${item.name} için çıkış miktarı mevcut stoktan fazla olamaz.`);
   ensure(Number.isSafeInteger(nextBalance) && nextBalance <= 100_000_000, 'Stok üst sınırı aşılıyor.');
   const movement: StockMovement = { ...input, id: uid(), reason: input.reason.trim(), at: nowIso(clock), by: actor.name };
   return { ...state, stockMovements: [...(state.stockMovements ?? []), movement] };

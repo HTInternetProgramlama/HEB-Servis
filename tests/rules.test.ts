@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { seed } from '../lib/seed';
 import {
   addCustomer, addInspection, addNote, addVehicle, allowedMoves, amountDue, balance, confirmAppointment, createEstimateDraft, decideEstimate,
-  deliverJob, estimateTotals, evaluateVisit, lineTotals, moveJob, openJob, portalView, recordInspectionRepair, recordPayment, requestAppointment, sendEstimate,
+  deliverJob, estimateTotals, evaluateVisit, lineTotals, moveJob, openJob, portalView, recordInspectionRepair, recordInspectionRepairWithParts, recordPayment, recordStockMovement, requestAppointment, sendEstimate, stockBalance,
   setAppointmentStatus, updateCustomer, upsertLine, can,
 } from '../lib/rules';
 import { generateTechnicalDraft } from '../lib/advisor';
@@ -51,6 +51,28 @@ test('bulgu onarımı ve son kontrol ayrı kaydedilir, ilk sonuç korunur', () =
       verification: { note: 'Kontrolde ses tekrarlanmadı', at: checkedAt.toISOString(), by: advisor.name },
     },
   });
+});
+
+test('onarıma yazılan parçalar iş emrine bağlı tek bir stok çıkışı oluşturur', () => {
+  const { s, id } = withSentEstimate();
+  const finding = s.jobs[0].inspections[0];
+  const item = s.stockItems!.find(i => i.active && stockBalance(s, i.id) >= 100)!;
+  const before = stockBalance(s, item.id);
+  const usePart = { itemId: item.id, quantity: 100 };
+  const save = (state: State, parts = [usePart]) => recordInspectionRepairWithParts(state, tech, id, finding.id, 'Balata değiştirildi', parts, clock);
+  assert.throws(() => save(s, [{ ...usePart, quantity: before + 1 }]), /Yetersiz stok/);
+  assert.throws(() => save(s, [usePart, usePart]), /bir kez/);
+  assert.throws(() => recordStockMovement(s, tech, { ...usePart, kind: 'Çıkış', reason: 'Manuel çıkış' }), /yetki/i);
+  assert.equal(s.jobs[0].inspections[0].repair, undefined);
+  assert.equal(stockBalance(s, item.id), before);
+  const saved = save(s);
+  assert.equal(stockBalance(saved, item.id), before - 100);
+  const movement = saved.stockMovements!.at(-1)!;
+  assert.deepEqual({ kind: movement.kind, quantity: movement.quantity, jobId: movement.jobId }, { kind: 'Çıkış', quantity: 100, jobId: id });
+  assert.equal(saved.jobs[0].inspections[0].repair?.parts?.[0].code, item.code);
+  assert.throws(() => save(saved), /zaten/);
+  const verified = recordInspectionRepair(saved, tech, id, finding.id, 'verify', 'Son kontrol tamamlandı', clock);
+  assert.equal(stockBalance(verified, item.id), before - 100);
 });
 
 test('BK-01: aynı alan ve çakışan saatte yalnız bir randevu onaylanır; farklı alan ve bitişik saat serbesttir', () => {
