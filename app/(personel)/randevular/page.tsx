@@ -8,11 +8,12 @@ import { useRouter } from 'next/navigation';
 import { useApp } from '@/components/store';
 import { Button, Card, Empty, KV, Modal, PageHeader, Status } from '@/components/ui';
 import { Icon } from '@/components/icons';
-import { Plate, VehicleCell } from '@/components/vehicle-identity';
+import { CarImage, Plate, VehicleCell } from '@/components/vehicle-identity';
 import { AppointmentForm, IntakeForm } from '@/components/forms';
 import { confirmAppointment, findClash, resourceName, serviceName, setAppointmentStatus } from '@/lib/commands';
 import { addDays, fmtDate, fmtDateTime, fmtLongDate, hhmm, minutes, today, weekday } from '@/lib/format';
 import type { Appointment } from '@/lib/types';
+import styles from './appointments.module.css';
 
 const SLOT = 30, ROW = 44, WEEK_ROW = 100;
 
@@ -21,6 +22,7 @@ export default function AppointmentsPage() {
   const router = useRouter();
   const [day, setDay] = useState(today());
   const [view, setView] = useState<'week' | 'day'>('week');
+  const [showRequests, setShowRequests] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [form, setForm] = useState<null | { preset?: Partial<Appointment>; editing?: Appointment }>(null);
   const [intake, setIntake] = useState<Appointment | null>(null);
@@ -36,6 +38,7 @@ export default function AppointmentsPage() {
   const placed = list.filter(a => !['İptal', 'Gelmedi', 'Bekliyor'].includes(a.status));
   const requests = state.appointments.filter(a => a.status === 'Bekliyor').sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
   const closedDay = !s.workDays.includes(weekday(day));
+  const inactive = list.filter(a => a.status === 'İptal' || a.status === 'Gelmedi');
   const sel = state.appointments.find(a => a.id === selected);
   const v = (id: string) => state.vehicles.find(x => x.id === id);
   const c = (id: string) => state.customers.find(x => x.id === id);
@@ -44,10 +47,17 @@ export default function AppointmentsPage() {
   const capacity = end - start - (minutes(s.breakEnd) - minutes(s.breakStart));
 
   return <>
-    <PageHeader title="Randevu takvimi" sub="Haftalık servis planı"
+    <PageHeader title="Randevu takvimi" sub="Servis planı ve randevu talepleri"
       actions={<Button variant="primary" icon="plus" onClick={() => setForm({ preset: { date: day } })}>Yeni randevu</Button>} />
     <div className="toolbar heb-calendar-toolbar">
-      <div className="btn-group" role="group" aria-label="Takvim görünümü"><Button variant={view === 'week' ? 'primary' : undefined} aria-pressed={view === 'week'} onClick={() => setView('week')}>Haftalık</Button><Button variant={view === 'day' ? 'primary' : undefined} aria-pressed={view === 'day'} onClick={() => setView('day')}>Günlük</Button></div>
+      <div className="btn-group" role="group" aria-label="Randevu görünümü">
+        <Button variant={!showRequests && view === 'week' ? 'primary' : undefined} aria-pressed={!showRequests && view === 'week'} onClick={() => { setView('week'); setShowRequests(false); }}>Haftalık</Button>
+        <Button variant={!showRequests && view === 'day' ? 'primary' : undefined} aria-pressed={!showRequests && view === 'day'} onClick={() => { setView('day'); setShowRequests(false); }}>Günlük</Button>
+      </div>
+      <Button icon="clipboard" variant={showRequests ? 'primary' : 'default'} aria-pressed={showRequests} onClick={() => setShowRequests(shown => !shown)}>
+        Bekleyen talepler <span className={styles.count}>{requests.length}</span>
+      </Button>
+      {!showRequests && <>
       <div className="btn-group">
         <Button icon="left" aria-label={view === 'week' ? 'Önceki hafta' : 'Önceki gün'} onClick={() => setDay(addDays(day, view === 'week' ? -7 : -1))} />
         <Button onClick={() => setDay(today())} disabled={day === today()}>Bugün</Button>
@@ -58,9 +68,41 @@ export default function AppointmentsPage() {
       <div className="toolbar-end legend">
         <span><i className="lg blue" />Onaylı</span><span><i className="lg teal" />Geldi</span><span><i className="lg slate" />İş emri açıldı</span>
       </div>
+      </>}
     </div>
 
-    <div className="schedule-layout">
+    {showRequests ? <Card title="Onay bekleyen talepler">
+      {requests.length ? <ul className={styles.requests}>{requests.map(a => {
+        const clash = findClash(state, a);
+        const vehicle = v(a.vehicleId);
+        return <li key={a.id} className={styles.request}>
+          <div className={styles.requestHeader}>
+            <time dateTime={`${a.date}T${a.time}`}>{fmtDate(a.date, { weekday: 'short', day: 'numeric', month: 'long' })} · <strong>{a.time}</strong></time>
+            <span className="mono">{a.no}</span>
+          </div>
+          <div className={styles.vehicle}>
+            {vehicle && <div className={styles.art}><CarImage vehicle={vehicle} swatch={false} /></div>}
+            <div>
+              <h3>{vehicle ? `${vehicle.brand} ${vehicle.model}` : 'Araç bilgisi yok'}</h3>
+              {vehicle && <Plate value={vehicle.plate} size="sm" />}
+            </div>
+          </div>
+          <dl className={styles.details}>
+            <div><dt>Müşteri</dt><dd>{c(a.customerId)?.name ?? '—'}</dd></div>
+            <div><dt>Hizmet</dt><dd>{serviceName(state, a.serviceId)}</dd></div>
+            <div><dt>Alan</dt><dd>{resourceName(state, a.resourceId)}</dd></div>
+            <div><dt>Talep</dt><dd>{a.source} · {a.createdBy}</dd></div>
+          </dl>
+          {clash && <p className={styles.clash}><Icon name="alert" size={14} />{clash.no} ile çakışıyor</p>}
+          <div className={styles.actions}>
+            <Button size="sm" variant="primary" disabled={!!clash} onClick={() => run((s, ac) => confirmAppointment(s, ac, a.id), `${a.no} randevusu onaylandı`, a.no)}>Onayla</Button>
+            <Button size="sm" onClick={() => setForm({ editing: a })}>Saat değiştir</Button>
+            <Button size="sm" variant="ghost" onClick={() => { if (confirm(`${a.no} talebi iptal edilsin mi?`)) run((s, ac) => setAppointmentStatus(s, ac, a.id, 'İptal'), `${a.no} talebi iptal edildi`, a.no) }}>İptal</Button>
+            <Button size="sm" variant="link" onClick={() => { setDay(a.date); setSelected(a.id); setShowRequests(false); }}>Takvimde aç</Button>
+          </div>
+        </li>;
+      })}</ul> : <Empty icon="check" title="Bekleyen talep yok" />}
+    </Card> : <div className={sel || inactive.length ? 'schedule-layout' : styles.fullCalendar}>
       <Card flush className="schedule-card heb-calendar">
         {view === 'week' ? <div className="heb-week-scroll"><div className="heb-week-grid" style={{ gridTemplateColumns: '68px repeat(7, minmax(150px, 1fr))' }}>
           <div className="heb-week-corner">SAAT</div>
@@ -115,30 +157,13 @@ export default function AppointmentsPage() {
           </div>}</>}
       </Card>
 
-      <div className="schedule-side">
+      {(sel || !!inactive.length) && <div className={`schedule-side ${sel ? styles.selectedDetails : ''}`}>
         {sel ? <AppointmentDetail a={sel} onClose={() => setSelected(null)} onEdit={() => setForm({ editing: sel })} onIntake={() => setIntake(sel)} /> : null}
-        <Card title="Onay bekleyen talepler" sub={`${requests.length} talep`} flush>
-          {requests.length ? <ul className="req-list">{requests.map(a => {
-            const clash = findClash(state, a);
-            return <li key={a.id} className={selected === a.id ? 'sel' : ''}>
-              <button className="req-main" onClick={() => { setDay(a.date); setSelected(a.id) }}>
-                <span className="req-when"><b>{fmtDate(a.date, { day: '2-digit', month: 'short' })}</b>{a.time}</span>
-                <span><VehicleCell vehicle={v(a.vehicleId)} sub={`${serviceName(state, a.serviceId)} · ${resourceName(state, a.resourceId)}`} /></span>
-              </button>
-              {clash ? <small className="text-bad"><Icon name="alert" size={12} /> {clash.no} ile çakışıyor</small> : <small className="muted">{a.source} · {a.createdBy}</small>}
-              <div className="req-actions">
-                <Button size="sm" variant="primary" disabled={!!clash} onClick={() => run((s, ac) => confirmAppointment(s, ac, a.id), `${a.no} randevusu onaylandı`, a.no)}>Onayla</Button>
-                <Button size="sm" onClick={() => setForm({ editing: a })}>Saat değiştir</Button>
-                <Button size="sm" variant="ghost" onClick={() => { if (confirm(`${a.no} talebi iptal edilsin mi?`)) run((s, ac) => setAppointmentStatus(s, ac, a.id, 'İptal'), `${a.no} talebi iptal edildi`, a.no) }}>İptal</Button>
-              </div>
-            </li>;
-          })}</ul> : <Empty icon="check" title="Bekleyen talep yok" />}
-        </Card>
-        {list.some(a => ['İptal', 'Gelmedi'].includes(a.status)) && <Card title="İptal / gelmedi" flush>
-          <ul className="req-list compact">{list.filter(a => ['İptal', 'Gelmedi'].includes(a.status)).map(a => <li key={a.id}><span className="mono">{a.time}</span> <Plate value={v(a.vehicleId)?.plate ?? ''} size="sm" /> <Status value={a.status} /></li>)}</ul>
+        {!!inactive.length && <Card title="İptal / gelmedi" flush>
+          <ul className="req-list compact">{inactive.map(a => <li key={a.id}><span className="mono">{a.time}</span> <Plate value={v(a.vehicleId)?.plate ?? ''} size="sm" /> <Status value={a.status} /></li>)}</ul>
         </Card>}
-      </div>
-    </div>
+      </div>}
+    </div>}
 
     {form && <AppointmentForm open onClose={() => setForm(null)} preset={form.preset} editing={form.editing} />}
     {intake && <IntakeForm open appointment={intake} onClose={() => setIntake(null)} onDone={id => router.push(detailHref('/is-emirleri/detay', id))} />}
