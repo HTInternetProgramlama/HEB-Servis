@@ -145,7 +145,7 @@ export function findClash(state: State, a: Pick<Appointment, 'id' | 'date' | 'ti
   return state.appointments.find(b => b.id !== a.id && b.date === a.date && b.resourceId === a.resourceId && blocking.includes(b.status) && s < minutes(b.time) + b.duration && minutes(b.time) < e);
 }
 
-export type AppointmentInput = Pick<Appointment, 'customerId' | 'vehicleId' | 'serviceId' | 'date' | 'time' | 'duration' | 'resourceId' | 'note' | 'source'>;
+export type AppointmentInput = Pick<Appointment, 'customerId' | 'vehicleId' | 'serviceId' | 'date' | 'time' | 'duration' | 'resourceId' | 'note' | 'earlierReason' | 'source'>;
 export function requestAppointment(state: State, actor: Actor, input: AppointmentInput, clock = new Date()): State {
   if (actor.role === 'customer') {
     ensure(input.customerId === actor.customerId, 'Yalnız kendi araçlarınız için randevu talep edebilirsiniz.');
@@ -154,12 +154,14 @@ export function requestAppointment(state: State, actor: Actor, input: Appointmen
   ensure(state.vehicles.some(v => v.id === input.vehicleId && v.customerId === input.customerId), 'Seçilen araç bu müşteriye bağlı değil.');
   ensure(state.settings.services.some(s => s.id === input.serviceId), 'Geçerli bir hizmet seçin.');
   ensure(input.note.length <= 500, 'Açıklama en fazla 500 karakter olabilir.');
+  const earlierReason = input.earlierReason?.trim();
+  ensure(input.earlierReason == null || (earlierReason && earlierReason.length >= 5 && earlierReason.length <= 300), 'Erken randevu gerekçesi 5–300 karakter olmalı.');
   validateSlot(state.settings, input, clock);
   ensure(!dayLoad(state,input.date).full, 'Bu gün için randevu kapasitesi doldu; başka bir gün seçin.');
   ensure(resourceFree(state,input.date,input.time,input.duration,input.resourceId), 'Bu saatte boş servis alanı yok.');
   ensure(!state.appointments.some(a => a.vehicleId === input.vehicleId && a.date === input.date && ['Bekliyor', 'Onaylı'].includes(a.status)), 'Bu araç için aynı gün açık bir randevu zaten var.');
   const seq = state.seq.appointment + 1;
-  const a: Appointment = { ...input, id: uid(), no: 'R-' + pad(seq, 5), status: 'Bekliyor', createdAt: nowIso(clock), createdBy: actor.name };
+  const a: Appointment = { ...input, earlierReason: earlierReason || undefined, id: uid(), no: 'R-' + pad(seq, 5), status: 'Bekliyor', createdAt: nowIso(clock), createdBy: actor.name };
   return { ...state, seq: { ...state.seq, appointment: seq }, appointments: [...state.appointments, a] };
 }
 export function confirmAppointment(state: State, actor: Actor, id: string, clock = new Date()): State {
@@ -198,7 +200,7 @@ export function setAppointmentStatus(state: State, actor: Actor, id: string, sta
 
 export interface IntakeInput {
   appointmentId?: string; customerId: string; vehicleId: string; serviceId: string; technicianId: string;
-  km: number; fuel: number; complaint: string; damages: Damage[]; belongings: string; customerAck: boolean; promisedAt: string; priority?: JobPriority;
+  km: number; fuel: number; complaint: string; damages: Damage[]; belongings: string; customerAck: boolean; promisedAt: string; priority?: JobPriority; priorityReason?: string;
 }
 export function openJob(state: State, actor: Actor, input: IntakeInput, clock = new Date()): State {
   need(actor, 'job.create');
@@ -221,12 +223,15 @@ export function openJob(state: State, actor: Actor, input: IntakeInput, clock = 
   ensure(!Number.isNaN(new Date(input.promisedAt).valueOf()) && new Date(input.promisedAt).getTime() > clock.getTime(), 'Tahmini teslim zamanı ileri bir tarih olmalı.');
   ensure(new Date(input.promisedAt).getTime() - clock.getTime() <= 60 * 86400000, 'Tahmini teslim en fazla 60 gün sonrası olabilir.');
   ensure(input.priority === undefined || input.priority === 'Normal' || input.priority === 'Acil', 'Öncelik geçersiz.');
+  const priorityReason = input.priorityReason?.trim() ?? '';
+  if (input.priority === 'Acil') ensure(priorityReason.length >= 5 && priorityReason.length <= 300, 'Atölye önceliği için 5–300 karakterlik bir gerekçe yazın.');
   const seq = state.seq.job + 1, at = nowIso(clock);
+  const intakeNote = input.appointmentId ? 'Randevudan kabul' : 'Randevusuz kabul';
   const job: Job = {
     id: uid(), no: `İE-${today(clock).slice(0, 4)}-${pad(seq)}`, appointmentId: input.appointmentId, customerId: input.customerId,
     vehicleId: input.vehicleId, serviceId: input.serviceId, advisorId: actor.userId, technicianId: input.technicianId, status: 'Kabul edildi',
     intake: { km: input.km, fuel: input.fuel, complaint: input.complaint.trim(), damages: input.damages, belongings: input.belongings.trim(), customerAck: true, at, by: actor.name },
-    inspections: [], estimates: [], payments: [], history: [{ status: 'Kabul edildi', at, by: actor.name, note: input.appointmentId ? 'Randevudan kabul' : 'Randevusuz kabul' }],
+    inspections: [], estimates: [], payments: [], history: [{ status: 'Kabul edildi', at, by: actor.name, note: input.priority === 'Acil' ? `Öncelik: Acil · ${priorityReason} · ${intakeNote}` : intakeNote }],
     promisedAt: new Date(input.promisedAt).toISOString(), createdAt: at, priority: input.priority ?? 'Normal',
   };
   return {
@@ -293,6 +298,7 @@ export function updateDelivery(state: State, actor: Actor, jobId: string, input:
   ensure(!Number.isNaN(next.valueOf()), 'Geçerli bir tahmini teslim zamanı seçin.');
   const prev = new Date(job.promisedAt), moved = next.getTime() !== prev.getTime(), prioChanged = (job.priority ?? 'Normal') !== input.priority;
   ensure(moved || prioChanged, 'Değişiklik yok.');
+  if (prioChanged) ensure(input.reason.trim().length >= 5 && input.reason.trim().length <= 300, 'Atölye önceliği değişikliği için 5–300 karakterlik bir gerekçe yazın.');
   if (moved) {
     ensure(next.getTime() > clock.getTime(), 'Yeni tahmini teslim ileri bir zaman olmalı.');
     ensure(next.getTime() - clock.getTime() <= 60 * 86400000, 'Tahmini teslim en fazla 60 gün sonrası olabilir.');

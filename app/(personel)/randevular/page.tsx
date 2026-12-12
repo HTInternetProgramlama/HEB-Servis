@@ -93,6 +93,7 @@ export default function AppointmentsPage() {
             <div><dt>Alan</dt><dd>{resourceName(state, a.resourceId)}</dd></div>
             <div><dt>Talep</dt><dd>{a.source} · {a.createdBy}</dd></div>
           </dl>
+          {a.earlierReason && <p className="small"><strong>Daha erken randevu talebi</strong><br />{a.earlierReason}</p>}
           {clash && <p className={styles.clash}><Icon name="alert" size={14} />{clash.no} ile çakışıyor</p>}
           <div className={styles.actions}>
             <Button size="sm" variant="primary" disabled={!!clash} onClick={() => run((s, ac) => confirmAppointment(s, ac, a.id), `${a.no} randevusu onaylandı`, a.no)}>Onayla</Button>
@@ -179,6 +180,7 @@ function AppointmentDetail({ a, onClose, onEdit, onIntake }: { a: Appointment; o
     <div className="stack">
       <div className="row-between"><VehicleCell vehicle={veh} /><Status value={a.status} /></div>
       <KV items={[['Müşteri', cus ? <Link href={detailHref('/musteriler/detay', cus.id)}>{cus.name}</Link> : '—'], ['Telefon', cus?.phone ?? '—'], ['Hizmet', serviceName(state, a.serviceId)], ['Alan', resourceName(state, a.resourceId)], ['Zaman', `${fmtDate(a.date)} ${a.time} · ${a.duration} dk`], ['Kanal', a.source], ['Oluşturan', `${a.createdBy} · ${fmtDateTime(a.createdAt)}`]]} />
+      {a.earlierReason && <div className="banner warn"><span><strong>Daha erken randevu talebi.</strong> {a.earlierReason}</span></div>}
       {a.note && <p className="quote">{a.note}</p>}
       <div className="btn-row">
         {a.status === 'Bekliyor' && <Button variant="primary" onClick={() => run((s, ac) => confirmAppointment(s, ac, a.id), `${a.no} onaylandı`, a.no)}>Onayla</Button>}

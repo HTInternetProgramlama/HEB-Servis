@@ -39,7 +39,7 @@ export function enrichModels(before: State, clock = new Date()): State {
         const v = s.vehicles.at(-1)!;
         const service = s.settings.services[n % s.settings.services.length];
         const promised = addWorkingMinutes(s.settings, clock, service.duration + 90 + n * 45);
-        s = rules.openJob(s, actor, { customerId: owner.id, vehicleId: v.id, serviceId: service.id, technicianId: techs[n % techs.length].id, km: v.km + 50, fuel: 4, complaint: complaints[n % complaints.length], damages: [], belongings: '', customerAck: true, promisedAt: promised.toISOString(), priority: mi === 0 ? 'Acil' : 'Normal' }, clock);
+        s = rules.openJob(s, actor, { customerId: owner.id, vehicleId: v.id, serviceId: service.id, technicianId: techs[n % techs.length].id, km: v.km + 50, fuel: 4, complaint: complaints[n % complaints.length], damages: [], belongings: '', customerAck: true, promisedAt: promised.toISOString(), priority: mi === 0 ? 'Acil' : 'Normal', priorityReason: mi === 0 ? 'Demo senaryosu: öncelikli inceleme.' : undefined }, clock);
         n++;
       }
     }

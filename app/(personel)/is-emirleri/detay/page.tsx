@@ -243,7 +243,7 @@ function Inspections({ job, onOpenRepair }: { job: Job; onOpenRepair: (inspectio
         <FormError error={error} />
         <div className="grid-3">
           <Field label="Kontrol maddesi" wide><input name="item" required minLength={3} maxLength={120} list="check-items" value={entry.item} onChange={e => setEntry({ ...entry, item: e.target.value })} placeholder="Ör. Ön fren balata kalınlığı" /></Field>
-          <Field label="Sonuç"><select name="result" required value={entry.result} onChange={e => setEntry({ ...entry, result: e.target.value })}><option value="" disabled>Sonuç seçin</option>{inspectionResults.map(result => <option key={result}>{result}</option>)}</select></Field>
+          <Field label="Sonuç" hint={entry.result === 'Acil' ? 'Teknik aciliyeti kaydeder. Atölye önceliğini servis danışmanı belirler.' : undefined}><select name="result" required value={entry.result} onChange={e => setEntry({ ...entry, result: e.target.value })}><option value="" disabled>Sonuç seçin</option>{inspectionResults.map(result => <option key={result}>{result}</option>)}</select></Field>
           <Field label="Ölçüm / açıklama" wide><input name="note" maxLength={600} value={entry.note} onChange={e => setEntry({ ...entry, note: e.target.value })} placeholder="Ör. 3 mm, sol ön disk çizik" /></Field>
         </div>
         <EntryAssistant key={entryVersion} mode="inspection" currentText={[entry.item, entry.note].filter(Boolean).join('\n')} onAccept={draft => setEntry({ ...draft, result: draft.result ?? '' })} />
@@ -290,7 +290,7 @@ function InspectionResultForm({ job, inspection, onClose }: { job: Job; inspecti
     }}>
       <p><strong>{inspection.item}</strong></p>
       <FormError error={error} />
-      <Field label="Muayene sonucu">
+      <Field label="Muayene sonucu" hint="Acil bulguyu kaydettiğinizde atölye önceliğini servis danışmanı ayrıca değerlendirebilir.">
         <select name="result" required defaultValue="">
           <option value="" disabled>Sonuç seçin</option>
           <option value="Uygun">Uygun · sorun görülmedi</option>

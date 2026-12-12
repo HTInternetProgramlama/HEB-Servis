@@ -42,7 +42,14 @@ test('teslim önerisi: mesai, öğle arası ve hafta sonu atlanır', () => {
   const from = new Date('2026-12-01T09:00:00+03:00');
   const normal = suggestPromise(state, { serviceId: state.settings.services[0].id, technicianId: tech }, from);
   const urgent = suggestPromise(state, { serviceId: state.settings.services[0].id, technicianId: tech, priority: 'Acil' }, from);
-  assert.ok(urgent.at <= normal.at, 'acil iş kuyruk beklemez');
+  assert.ok(urgent.at <= normal.at);
+  const queued = { ...state, jobs: [
+    job({ id: 'working', technicianId: tech }),
+    job({ id: 'ordinary', technicianId: tech, status: 'Kabul edildi' }),
+    job({ id: 'priority', technicianId: tech, status: 'Kabul edildi', priority: 'Acil' }),
+    job({ id: 'current', technicianId: tech, status: 'İnceleniyor' }),
+  ] };
+  assert.equal(suggestPromise(queued, { serviceId: state.settings.services[0].id, technicianId: tech, priority: 'Acil', excludeJobId: 'current' }, from).queue, 2);
   assert.equal(new Date(normal.at).getTime() % (15 * 60000), 0);
 });
 
@@ -51,6 +58,7 @@ test('kural: teslim planı güncelleme gerekçe ister ve geçmişe yazılır', (
   const clock = new Date('2026-12-01T09:00:00+03:00');
   const later = new Date(Math.max(new Date(open.promisedAt).getTime(), clock.getTime()) + 3 * 3600000).toISOString();
   assert.throws(() => rules.updateDelivery(state, advisor, open.id, { promisedAt: later, priority: 'Normal', reason: '' }, clock), /gerekçe/);
+  assert.throws(() => rules.updateDelivery(state, advisor, open.id, { promisedAt: open.promisedAt, priority: 'Acil', reason: '' }, clock), /önceliği değişikliği/);
   const next = rules.updateDelivery(state, advisor, open.id, { promisedAt: later, priority: 'Acil', reason: 'Parça yarın sabah geliyor' }, clock);
   const j = next.jobs.find(x => x.id === open.id)!;
   assert.equal(j.priority, 'Acil'); assert.equal(j.promisedAt, later);

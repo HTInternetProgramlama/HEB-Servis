@@ -32,6 +32,35 @@ function withSentEstimate() {
   return { s, id };
 }
 
+test('erken randevu talebi, teknik aciliyet ve atölye önceliği ayrı kararlar olarak saklanır', () => {
+  const input = { ...slot, earlierReason: '  Şehir dışına çıkacağım.  ' };
+  assert.throws(() => requestAppointment(base(), ayse, { ...input, earlierReason: '  yok  ' }, clock), /5–300/);
+  const requested = requestAppointment(base(), ayse, input, clock);
+  const appointment = requested.appointments[0];
+  assert.equal(appointment.earlierReason, 'Şehir dışına çıkacağım.');
+  assert.equal(appointment.status, 'Bekliyor');
+  assert.equal(appointment.source, 'Portal');
+  assert.equal(portalView(requested, ayse).appointments[0].earlierReason, appointment.earlierReason);
+  assert.equal(portalView(requested, mert).appointments.length, 0);
+
+  const confirmed = confirmAppointment(requested, advisor, appointment.id, clock);
+  const intake = {
+    appointmentId: appointment.id, customerId: 'c1', vehicleId: 'v1', serviceId: 's-maint', technicianId: 'u-t1',
+    km: confirmed.vehicles.find(v => v.id === 'v1')!.km, fuel: 4, complaint: 'Fren sesi geliyor',
+    damages: [], belongings: '', customerAck: true, promisedAt: '2099-01-06T15:00:00+03:00',
+  };
+  assert.throws(() => openJob(confirmed, advisor, { ...intake, priority: 'Acil' }, clock), /gerekçe/);
+  const opened = openJob(confirmed, advisor, intake, clock);
+  const checked = addInspection(opened, tech, opened.jobs[0].id, {
+    item: 'Fren', note: 'Teknisyen incelemesi gerekiyor', result: 'Acil', customerVisible: false,
+  }, clock);
+  assert.equal(checked.jobs[0].priority, 'Normal');
+  const prioritized = openJob(confirmed, advisor, { ...intake, priority: 'Acil', priorityReason: 'Öncelikli inceleme kararı' }, clock);
+  assert.equal(prioritized.jobs[0].priority, 'Acil');
+  assert.match(prioritized.jobs[0].history[0].note, /Öncelikli inceleme kararı/);
+  assert.equal(amountDue(prioritized.jobs[0]), 0);
+});
+
 test('ön değerlendirme, teknisyen sonucu ve onarım aynı kontrol kaydında ilerler', () => {
   let s = walkIn(base());
   const { id } = s.jobs[0];

@@ -92,25 +92,28 @@ export function addWorkingMinutes(settings: Pick<Settings, 'workStart' | 'workEn
   throw new Error('Teslim süresi hesaplama sınırını aşıyor.');
 }
 
-export interface PromiseInput { serviceId: string; technicianId?: string; priority?: JobPriority; extraMinutes?: number }
+export interface PromiseInput { serviceId: string; technicianId?: string; priority?: JobPriority; extraMinutes?: number; excludeJobId?: string }
 export interface PromiseSuggestion { at: string; workMinutes: number; queue: number; reason: string }
 
 /**
  * Hizmet süresi + teknisyenin önündeki açık işler + kabul/son kontrol payı.
- * Acil işte kuyruk beklenmez; yalnız kısa pay eklenir. Sonuç 15 dakikaya yukarı yuvarlanır.
+ * Öncelikli iş, devam eden çalışmaları ve diğer öncelikli işleri hesaba katar. Sonuç 15 dakikaya yukarı yuvarlanır.
  */
 export function suggestPromise(state: State, input: PromiseInput, clock = new Date()): PromiseSuggestion {
   const service = state.settings.services.find(s => s.id === input.serviceId);
   const base = service?.duration ?? 60;
   const urgent = input.priority === 'Acil';
-  const ahead = input.technicianId ? state.jobs.filter(j => j.technicianId === input.technicianId && inProgress(j)) : [];
-  const queueMinutes = urgent ? 0 : Math.min(ahead.reduce((sum, j) => sum + Math.round((state.settings.services.find(s => s.id === j.serviceId)?.duration ?? 60) * 0.5), 0), 6 * 60);
-  const buffer = urgent ? 20 : 45;
+  const ahead = input.technicianId ? state.jobs.filter(j =>
+    j.id !== input.excludeJobId && j.technicianId === input.technicianId && inProgress(j) &&
+    (!urgent || isUrgent(j) || ['İnceleniyor', 'İşlemde', 'Son kontrol'].includes(j.status))
+  ) : [];
+  const queueMinutes = Math.min(ahead.reduce((sum, j) => sum + Math.round((state.settings.services.find(s => s.id === j.serviceId)?.duration ?? 60) * 0.5), 0), 6 * 60);
+  const buffer = 45;
   const work = base + queueMinutes + buffer + Math.max(0, input.extraMinutes ?? 0);
   const at = addWorkingMinutes(state.settings, clock, work);
   const rounded = new Date(Math.ceil(at.getTime() / (15 * 60000)) * 15 * 60000);
   const parts = [`${service?.name ?? 'Hizmet'} ${base} dk`];
   if (queueMinutes) parts.push(`sıradaki ${ahead.length} iş için ${queueMinutes} dk`);
-  parts.push(`${urgent ? 'acil kabul' : 'kabul ve son kontrol'} payı ${buffer} dk`);
+  parts.push(`kabul ve son kontrol payı ${buffer} dk`);
   return { at: addWorkingMinutes(state.settings, rounded, 0).toISOString(), workMinutes: work, queue: ahead.length, reason: parts.join(' + ') + ' (mesai saatleri içinde)' };
 }

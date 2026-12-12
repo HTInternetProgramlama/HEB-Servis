@@ -22,7 +22,7 @@ export function DueBadge({ job, now }: { job: Job; now?: number }) {
   return <span className={'due ' + d.tone} title={`Tahmini teslim ${fmtDateTime(job.promisedAt)}`}><Icon name={toneIcon[d.tone]} size={12} />{d.label}</span>;
 }
 export function PriorityBadge({ job }: { job: Pick<Job, 'priority'> }) {
-  return isUrgent(job) ? <span className="prio" title="Acil iş"><Icon name="flame" size={11} />ACİL</span> : null;
+  return isUrgent(job) ? <span className="prio" title="Atölyede öncelikli iş"><Icon name="flame" size={11} />ACİL</span> : null;
 }
 export const shortWhen = (iso: string) => isoDay(iso) === today() ? `Bugün ${fmtTime(iso)}` : fmtDateTime(iso);
 
@@ -82,18 +82,22 @@ function DeliveryModal({ job, onClose }: { job: Job; onClose: () => void }) {
   const [when, setWhen] = useState(localInput(job.promisedAt));
   const [priority, setPriority] = useState<JobPriority>(job.priority ?? 'Normal');
   const [reason, setReason] = useState('');
-  const s = suggestPromise(state, { serviceId: job.serviceId, technicianId: job.technicianId, priority }, new Date());
-  const later = new Date(when + ':00+03:00').getTime() > new Date(job.promisedAt).getTime();
+  const s = suggestPromise(state, { serviceId: job.serviceId, technicianId: job.technicianId, priority, excludeJobId: job.id }, new Date());
+  const priorityChanged = (job.priority ?? 'Normal') !== priority;
+  const previousTime = new Date(job.promisedAt).getTime();
+  const newTime = new Date(when + ':00+03:00').getTime();
+  const later = newTime > previousTime;
+  const moved = Number.isFinite(newTime) && newTime !== previousTime;
   return <Modal open title="Teslim planını güncelle" sub={`${job.no} · şu anki tahmin ${fmtDateTime(job.promisedAt)}`} onClose={onClose} width={520}>
     <form className="form" onSubmit={e => { e.preventDefault(); submit(() => run((st, a) => updateDelivery(st, a, job.id, { promisedAt: new Date(when + ':00+03:00').toISOString(), priority, reason }), 'Teslim planı güncellendi', job.no), onClose) }}>
       <FormError error={error} />
-      <div className="field"><span className="field-label">Öncelik</span><div className="prio-pick">
+      <div className="field"><span className="field-label">Atölye önceliği</span><div className="prio-pick">
         {(['Normal', 'Acil'] as JobPriority[]).map(p => <label key={p}><input type="radio" name="priority" checked={priority === p} onChange={() => setPriority(p)} />{p === 'Acil' ? <><Icon name="flame" size={14} />Acil</> : 'Normal'}</label>)}
       </div></div>
       <Field label="Yeni tahmini teslim"><input type="datetime-local" required value={when} onChange={e => setWhen(e.target.value)} /></Field>
       <div className="suggest"><Icon name="bulb" size={14} />Öneri: <b>{fmtDateTime(s.at)}</b><button type="button" className="btn sm" onClick={() => setWhen(localInput(s.at))}>Öneriyi kullan</button><span>{s.reason}</span></div>
-      <Field label={later ? 'Gecikme gerekçesi (zorunlu)' : 'Not'} hint={later ? 'Müşteriyle konuşurken kullanılacak; iş emri geçmişine yazılır.' : 'İsteğe bağlı'}>
-        <textarea rows={2} maxLength={300} value={reason} onChange={e => setReason(e.target.value)} required={later} minLength={later ? 5 : undefined} placeholder={later ? 'Ör. Parça tedarikçiden yarın sabah gelecek' : ''} />
+      <Field label={later ? 'Gecikme gerekçesi' : priorityChanged ? 'Atölye önceliği gerekçesi' : 'Not'} hint={moved ? 'Teslim değişikliğiyle birlikte müşteriye gösterilir.' : priorityChanged ? 'İş emri geçmişine kaydedilir.' : 'İsteğe bağlı'}>
+        <textarea rows={2} maxLength={300} value={reason} onChange={e => setReason(e.target.value)} required={later || priorityChanged} minLength={later || priorityChanged ? 5 : undefined} placeholder={later ? 'Ör. Parça tedarikçiden yarın sabah gelecek' : ''} />
       </Field>
       <div className="form-actions"><Button onClick={onClose}>Vazgeç</Button><button className="btn primary" disabled={busy}>Kaydet</button></div>
     </form>

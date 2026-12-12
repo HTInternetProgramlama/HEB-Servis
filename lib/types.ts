@@ -71,7 +71,7 @@ export type Channel = 'Portal' | 'Telefon' | 'Şube';
 export interface Appointment {
   id: string; no: string; customerId: string; vehicleId: string; serviceId: string;
   date: string; time: string; duration: number; resourceId: string;
-  status: AppointmentStatus; note: string; source: Channel; createdAt: string; createdBy: string;
+  status: AppointmentStatus; note: string; earlierReason?: string; source: Channel; createdAt: string; createdBy: string;
 }
 
 export type JobStatus =

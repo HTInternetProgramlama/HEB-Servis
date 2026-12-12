@@ -5,7 +5,7 @@ import { useApp } from '@/components/store';
 import { Icon, type IconName } from '@/components/icons';
 import { CarImage, Plate } from '@/components/vehicle-identity';
 import { AppointmentForm } from '@/components/forms';
-import { amountDue, amountPaid, balance, estimateTotals, portalView, serviceName } from '@/lib/rules';
+import { amountDue, balance, estimateTotals, portalView, serviceName } from '@/lib/rules';
 import { fmtDate, fmtDateTime, km, money, today } from '@/lib/format';
 import { detailHref } from '@/lib/routes';
 import styles from '@/components/customer-portal.module.css';
@@ -39,9 +39,11 @@ export default function PortalHome() {
   });
   const featuredJob = offers[0]?.job ?? active[0];
   const featured = view.vehicles.find(v => v.id === featuredJob?.vehicleId) ?? view.vehicles[0];
-  const openBalance = view.jobs.filter(j => j.status !== 'İptal').reduce((sum, j) => sum + Math.max(0, balance(j)), 0);
-  const paid = view.jobs.reduce((sum, j) => sum + amountPaid(j), 0);
-  const billed = past.reduce((sum, j) => sum + amountDue(j), 0);
+  const outstanding = [...active, ...past].flatMap(job => {
+    const remaining = balance(job);
+    return remaining > 0 ? [{ job, remaining }] : [];
+  });
+  const openBalance = outstanding.reduce((sum, entry) => sum + entry.remaining, 0);
   const phoneHref = company.phone ? `tel:${company.phone.replace(/[^\d+]/g, '')}` : undefined;
   const contactHref = phoneHref ?? (company.email ? `mailto:${company.email}` : '#iletisim');
   const firstName = view.customer?.name.trim().split(/\s+/)[0] ?? actor.name.split(' ')[0];
@@ -108,7 +110,20 @@ export default function PortalHome() {
           return <article key={appointment.id} className={styles.appointment}><div className={styles.dateTile}><strong>{appointment.date.slice(8, 10)}</strong><span>{fmtDate(appointment.date, { month: 'short' })}</span></div><div><span className={appointment.status === 'Onaylı' ? styles.confirmedLabel : styles.orangeLabel}>{appointment.status === 'Onaylı' ? 'Randevunuz onaylandı' : 'Servis onayı bekleniyor'}</span><h3>{serviceName(state, appointment.serviceId)}</h3><p>{appointment.time} · {appointment.duration} dakika</p>{vehicle && <small>{vehicle.brand} {vehicle.model} · {vehicle.plate}</small>}<Link className={styles.appointmentDetails} href={detailHref('/portal/randevular/detay', appointment.id)}>Randevu ayrıntıları<Icon name="right" size={14} /></Link></div></article>;
         })}</div> : <div className={styles.sideEmpty}><Icon name="calendar" size={32} /><h3>Sıradaki ziyaretinizi planlayalım.</h3><p>Uygun gün ve saati seçin, randevu talebinizi bize iletin.</p>{view.vehicles.length ? <button className={styles.secondaryButton} onClick={() => setBook('')}>Randevu talep et<Icon name="plus" size={16} /></button> : <a className={styles.secondaryButton} href={contactHref}>Önce araç kaydı oluşturun</a>}</div>}<Link className={styles.sideCardLink} href="/portal/randevular">Tüm randevularım<Icon name="arrow" size={16} /></Link><Link className={styles.sideCardLink} href="/portal/randevular?gorunum=gecmis"><span><Icon name="history" size={15} /> Geçmiş randevularımı incele</span><Icon name="right" size={16} /></Link></section>
 
-        <section className={styles.paymentCard} aria-labelledby="payments-title"><span className={styles.paymentIcon}><Icon name="wallet" size={23} /></span><span className={styles.eyebrow}>HESABINIZA GENEL BAKIŞ</span><h2 id="payments-title">Servis & ödeme özeti</h2><div className={styles.paymentTotal}><span>Kalan servis bakiyesi</span><strong>{money(openBalance)}</strong><small>{openBalance > 0 ? 'Kayıtlı servislerinizin kalan ödeme toplamı' : 'Kayıtlı servislerinizde açık bakiyeniz yok.'}</small></div><dl className={styles.paymentRows}><div><dt>Tamamlanan servis</dt><dd>{past.length}</dd></div><div><dt>Tamamlanan iş tutarı</dt><dd>{money(billed)}</dd></div><div><dt>Toplam tahsilat</dt><dd>{money(paid)}</dd></div></dl><p className={styles.paymentFoot}>Tutar ve tahsilat ayrıntılarını ilgili servis kaydınızdan inceleyebilirsiniz.</p></section>
+        <section className={styles.sideCard} aria-labelledby="payments-title">
+          <div className={styles.sectionHeading}><h2 id="payments-title">Servis ödemeleri</h2></div>
+          {outstanding.length ? <>
+            <div className={styles.paymentTotal}><span>Toplam kalan ödeme</span><strong>{money(openBalance)}</strong></div>
+            <ul className={styles.paymentRows}>{outstanding.map(({ job, remaining }) => {
+              const vehicle = view.vehicles.find(v => v.id === job.vehicleId);
+              return <li key={job.id}><Link href={detailHref('/portal/servis', job.id)}>
+                <span><strong>{serviceName(state, job.serviceId)}</strong><small>{vehicle && `${vehicle.plate} · `}{job.no}</small></span>
+                <span className={styles.paymentAmount}>{money(remaining)} <Icon name="right" size={14} /></span>
+              </Link></li>;
+            })}</ul>
+          </> : <p className={styles.paymentEmpty}>Kalan ödemeniz yok.</p>}
+          {past.length > 0 && <a className={styles.sideCardLink} href="#gecmis">Geçmiş servisler ve ödemeler<Icon name="arrow" size={16} /></a>}
+        </section>
 
         <section id="iletisim" className={styles.contactCard} aria-labelledby="contact-title"><span className={styles.eyebrow}>BİR TELEFON KADAR YAKIN</span><h2 id="contact-title">Size nasıl yardımcı olalım?</h2><p>Aracınız, randevunuz veya servis süreciniz hakkında bizimle iletişime geçin.</p><strong className={styles.companyName}>{company.name}</strong>{company.branch && <span className={styles.branch}>{company.branch}</span>}<div className={styles.contactList}>{phoneHref && <a href={phoneHref}><span><Icon name="phone" size={19} /></span><div><small>Servisimizi arayın</small><strong>{company.phone}</strong></div><Icon name="arrow" size={16} /></a>}{company.email && <a href={`mailto:${company.email}`}><span><Icon name="mail" size={19} /></span><div><small>Bize yazın</small><strong>{company.email}</strong></div><Icon name="arrow" size={16} /></a>}<div className={styles.workingHours}><span><Icon name="clock" size={19} /></span><div><small>Çalışma saatleri</small><strong>{state.settings.workStart} – {state.settings.workEnd}</strong><p>{state.settings.workDays.map(day => dayNames[day - 1]).filter(Boolean).join(' · ')}</p>{state.settings.breakStart && state.settings.breakEnd && <small>Öğle arası: {state.settings.breakStart} – {state.settings.breakEnd}</small>}</div></div></div>{company.address && <p className={styles.address}>{company.address}</p>}</section>
       </aside>

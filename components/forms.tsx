@@ -94,6 +94,7 @@ export function AppointmentForm({ open, onClose, preset, editing, portal }: { op
   const [duration,setDuration]=useState(editing?.duration ?? service?.duration ?? 60);
   const [selectedTime,setTime]=useState(editing?.time ?? preset?.time ?? '');
   const [selectedResource,setResource]=useState(editing?.resourceId ?? preset?.resourceId ?? '');
+  const [earlier, setEarlier] = useState(!!(editing?.earlierReason ?? preset?.earlierReason));
   const available=editing?{...state,appointments:state.appointments.filter(a=>a.id!==editing.id)}:state;
   const load=dayLoad(state,date), full=dayLoad(available,date).full;
   const slots=freeSlots(available,date,duration).filter(s=>new Date(`${date}T${s.time}:00+03:00`).getTime()>Date.now());
@@ -105,7 +106,7 @@ export function AppointmentForm({ open, onClose, preset, editing, portal }: { op
       e.preventDefault(); const f = new FormData(e.currentTarget);
       const slot = { date: str(f, 'date'), time: str(f, 'time'), duration: Number(str(f, 'duration')), resourceId: str(f, 'resourceId') };
       if (editing) return submit(() => run((s, a) => rescheduleAppointment(s, a, editing.id, slot), `${editing.no} randevusu ${slot.date} ${slot.time} olarak güncellendi`, editing.no), onClose);
-      const input = { ...slot, customerId, vehicleId: str(f, 'vehicleId'), serviceId, note: str(f, 'note'), source: (portal ? 'Portal' : str(f, 'source')) as Appointment['source'] };
+      const input = { ...slot, customerId, vehicleId: str(f, 'vehicleId'), serviceId, note: str(f, 'note'), earlierReason: earlier ? str(f, 'earlierReason') : undefined, source: (portal ? 'Portal' : str(f, 'source')) as Appointment['source'] };
       submit(() => run((s, a) => requestAppointment(s, a, input), portal ? 'Randevu talebiniz alındı' : 'Randevu talebi oluşturuldu'), onClose);
     }}>
       <FormError error={error} />
@@ -121,6 +122,15 @@ export function AppointmentForm({ open, onClose, preset, editing, portal }: { op
         <Field label="Saat"><select name="time" required value={time} onChange={e=>setTime(e.target.value)}><option value="" disabled>Saat seçin</option>{slots.map(s => <option key={s.time} value={s.time}>{s.time} · {s.free} alan boş</option>)}</select></Field>
         <Field label="Servis alanı"><select name="resourceId" required value={resource} onChange={e=>setResource(e.target.value)}><option value="" disabled>Alan seçin</option>{resources.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}</select></Field>
         {!portal && !editing && <Field label="Talep kanalı"><select name="source" defaultValue="Telefon"><option>Telefon</option><option>Şube</option></select></Field>}
+        {!editing && <div className="field wide">
+          <label className="check"><input type="checkbox" checked={earlier} onChange={e => setEarlier(e.target.checked)} />
+            {portal ? 'Daha erken randevu istiyorum' : 'Müşteri daha erken randevu istiyor'}
+          </label>
+          {earlier && <Field label="Erken randevu gerekçesi" hint={portal ? 'Servis uygun bir boşluk bulursa sizinle iletişime geçebilir.' : 'Uygun bir boşluk açılırsa müşteriye haber verin.'}>
+            <textarea name="earlierReason" rows={2} required minLength={5} maxLength={300} defaultValue={preset?.earlierReason}
+              placeholder="Ör. Perşembe günü şehir dışına çıkacağım." />
+          </Field>}
+        </div>}
         {!editing && <Field label="Açıklama / şikâyet" wide><textarea name="note" rows={2} maxLength={500} placeholder="Ör. sabahları ilk çalıştırmada ses geliyor" /></Field>}
       </div>
       <p className="form-note"><Icon name="clock" size={14} />Çalışma saatleri {state.settings.workStart}–{state.settings.workEnd}, öğle arası {state.settings.breakStart}–{state.settings.breakEnd}. {portal && 'Randevuya 2 saatten fazla varken portaldan iptal edebilirsiniz.'}</p>
@@ -161,7 +171,7 @@ export function IntakeForm({ open, onClose, appointment, onDone }: { open: boole
   return <><Modal open={open && !newCustomer} onClose={onClose} title="Araç kabul formu" sub={appointment ? `Randevu ${appointment.no} · ${appointment.time}` : 'Randevusuz kabul'} width={880}>
     <form className="form" onSubmit={e => {
       e.preventDefault(); const f = new FormData(e.currentTarget);
-      const input = { appointmentId: appointment?.id, customerId, vehicleId, serviceId: str(f, 'serviceId'), technicianId: str(f, 'technicianId'), km: Number(str(f, 'km')), fuel, complaint: str(f, 'complaint'), damages, belongings: str(f, 'belongings'), customerAck: f.get('ack') === 'on', promisedAt: new Date(str(f, 'promisedAt') + ':00+03:00').toISOString(), priority };
+      const input = { appointmentId: appointment?.id, customerId, vehicleId, serviceId: str(f, 'serviceId'), technicianId: str(f, 'technicianId'), km: Number(str(f, 'km')), fuel, complaint: str(f, 'complaint'), damages, belongings: str(f, 'belongings'), customerAck: f.get('ack') === 'on', promisedAt: new Date(str(f, 'promisedAt') + ':00+03:00').toISOString(), priority, priorityReason: priority === 'Acil' ? str(f, 'priorityReason') : undefined };
       let jobId = '';
       submit(() => run((s, a) => { const n = openJob(s, a, input); jobId = n.jobs.at(-1)!.id; return n }, 'Araç kabul edildi, iş emri açıldı', appointment?.no), () => { onClose(); if (jobId) onDone?.(jobId) });
     }}>
@@ -180,9 +190,13 @@ export function IntakeForm({ open, onClose, appointment, onDone }: { open: boole
           <div className="grid-2">
             <Field label="Kilometre" hint={vehicle ? `Son kayıt: ${vehicle.km.toLocaleString('tr-TR')} km` : undefined}><input key={vehicleId} name="km" type="number" min={vehicle?.km ?? 0} required defaultValue={vehicle?.km} /></Field>
             <Field label="Tahmini teslim" hint={promised ? <button type="button" className="link-btn" onClick={() => setPromised(null)}>Öneriye dön: {fmtDateTime(suggestion.at)}</button> : `Öneri: ${suggestion.reason}`}><input name="promisedAt" type="datetime-local" required value={promisedValue} onChange={e => setPromised(e.target.value)} /></Field>
-            <div className="field"><span className="field-label">Öncelik</span><div className="prio-pick">
+            <div className="field"><span className="field-label">Atölye önceliği</span><div className="prio-pick">
               {(['Normal', 'Acil'] as JobPriority[]).map(p => <label key={p}><input type="radio" name="priority" checked={priority === p} onChange={() => setPriority(p)} />{p === 'Acil' ? <><Icon name="flame" size={14} />Acil</> : 'Normal'}</label>)}
             </div></div>
+            {appointment?.earlierReason && <div className="banner warn field wide"><span><strong>Müşteri daha erken randevu istedi.</strong> {appointment.earlierReason}</span></div>}
+            {priority === 'Acil' && <Field label="Atölye önceliği gerekçesi" wide>
+              <textarea name="priorityReason" required minLength={5} maxLength={300} rows={2} placeholder="Ör. Teknisyen öncelikli inceleme istedi." />
+            </Field>}
             <div className="field wide"><span className="field-label">Yakıt seviyesi</span><div className="fuel-pick">{Array.from({ length: 9 }, (_, i) => <button type="button" key={i} className={fuel === i ? 'active' : ''} onClick={() => setFuel(i)} aria-label={`Yakıt ${i}/8`}>{i === 0 ? 'E' : i === 8 ? 'F' : i === 4 ? '½' : ''}</button>)}</div></div>
             <Field label="Müşteri şikâyeti / talebi" wide><textarea name="complaint" rows={3} required minLength={5} maxLength={800} value={complaint} onChange={e => setComplaint(e.target.value)} placeholder="Müşterinin kendi ifadesiyle" /></Field>
             <div className="field wide"><EntryAssistant key={vehicleId} mode="intake" currentText={complaint} onAccept={draft => setComplaint(draft.note)} /></div>

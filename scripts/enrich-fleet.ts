@@ -64,7 +64,8 @@ export function enrichFleet(before: State, clock = new Date(), expansion = false
     const activeIndex = i - historicalCount;
     const dueMinutes = expansion ? [-120, 85, 360, -45, 80, 1440, 180][(activeIndex + Math.floor(activeIndex / 7)) % 7] : [-60, 45, 180][i % 3];
     const promised = historical ? tick(expansion && i % 5 === 0 ? 360 : 480) : new Date(clock.getTime() + dueMinutes * 60000);
-    s = rules.openJob(s, actor, { customerId: vehicle.customerId, vehicleId: vehicle.id, serviceId: services[i % services.length].id, technicianId: techs[i % techs.length].id, km: vehicle.km + 100, fuel: 4, complaint: ['Periyodik bakım ve sıvı kontrolü', 'Fren yaparken ses geliyor', 'Ön takımdan bozuk yolda ses geliyor', 'Klima performansı düşük'][i % 4], damages: [], belongings: 'Kurgusal demo: bagaj kontrol edildi', customerAck: true, promisedAt: promised.toISOString(), priority: !historical && activeIndex < (expansion ? 12 : 4) ? 'Acil' : 'Normal' }, start);
+    const urgent = !historical && activeIndex < (expansion ? 12 : 4);
+    s = rules.openJob(s, actor, { customerId: vehicle.customerId, vehicleId: vehicle.id, serviceId: services[i % services.length].id, technicianId: techs[i % techs.length].id, km: vehicle.km + 100, fuel: 4, complaint: ['Periyodik bakım ve sıvı kontrolü', 'Fren yaparken ses geliyor', 'Ön takımdan bozuk yolda ses geliyor', 'Klima performansı düşük'][i % 4], damages: [], belongings: 'Kurgusal demo: bagaj kontrol edildi', customerAck: true, promisedAt: promised.toISOString(), priority: urgent ? 'Acil' : 'Normal', priorityReason: urgent ? 'Demo senaryosu: öncelikli inceleme.' : undefined }, start);
     const randomId = s.jobs.at(-1)!.id;
     if (target !== 'Kabul edildi') {
       s = rules.addInspection(s, actor, randomId, { item: 'Fren ve sıvı kontrolü', result: i % 3 ? 'Takip edilmeli' : 'Acil', note: 'Kurgusal demo kontrolü', customerVisible: true }, tick(15));
