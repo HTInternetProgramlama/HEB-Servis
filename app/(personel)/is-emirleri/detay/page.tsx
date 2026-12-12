@@ -13,6 +13,7 @@ import { ShareSheet } from '@/components/share-sheet';
 import { DeliveryPlan, DueBadge, PriorityBadge } from '@/components/delivery';
 import { estimateMessage } from '@/lib/share';
 import { DamageMap, DeliveryForm, EvaluationForm, FuelGauge, LineForm } from '@/components/forms';
+import { EntryAssistant } from '@/components/entry-assistant';
 import {
   addInspection, allowedMoves, amountDue, amountPaid, approvedEstimate, balance, can, createEstimateDraft, decideEstimate, estimateTotals,
   latestEstimate, lineTotals, moveJob, reassignJob, removeLine, sendEstimate, serviceName, setEstimateNote, staffName, technicians, toggleInspectionVisibility,
@@ -73,7 +74,7 @@ function JobDetail() {
           ...(showMoney ? [['payments', 'Tahsilat', job.payments.length] as [Tab, string, number]] : []), ['history', 'Durum geçmişi', job.history.length],
         ]} />
         {tab === 'overview' && <Overview job={job} />}
-        {tab === 'inspection' && <Inspections job={job} />}
+        {tab === 'inspection' && <Inspections key={job.id} job={job} />}
         {tab === 'estimate' && <EstimatePanel job={job} />}
         {tab === 'payments' && showMoney && <Payments job={job} onAdd={() => setModal('payment')} />}
         {tab === 'history' && <Card flush><ol className="timeline">{[...job.history].reverse().map((h, i) => <li key={i}><Status value={h.status} /><div><strong>{h.by}</strong>{h.note && <p>{h.note}</p>}</div><time>{fmtDateTime(h.at)}</time></li>)}</ol></Card>}
@@ -146,6 +147,8 @@ function Overview({ job }: { job: Job }) {
 function Inspections({ job }: { job: Job }) {
   const { state, actor, run } = useApp();
   const { error, busy, submit } = useFormRunner();
+  const [entry, setEntry] = useState({ item: '', note: '' });
+  const [entryVersion, setEntryVersion] = useState(0);
   const [draft, setDraft] = useState<(ReturnType<typeof generateTechnicalDraft> & { causes?: string[]; ai?: boolean; notice?: string }) | null>(null);
   const [thinking, setThinking] = useState(false);
   const [picked, setPicked] = useState<Set<number>>(new Set());
@@ -188,14 +191,19 @@ function Inspections({ job }: { job: Job }) {
     {writable && <Card title="Bulgu ekle">
       <form className="form" onSubmit={e => {
         e.preventDefault(); const f = new FormData(e.currentTarget); const form = e.currentTarget;
-        submit(() => run((s, a) => addInspection(s, a, job.id, { item: String(f.get('item')), result: String(f.get('result')) as InspectionResult, note: String(f.get('note')), customerVisible: f.get('visible') === 'on' }), 'Kontrol bulgusu eklendi', job.no), () => form.reset());
+        submit(() => run((s, a) => addInspection(s, a, job.id, { item: String(f.get('item')), result: String(f.get('result')) as InspectionResult, note: String(f.get('note')), customerVisible: f.get('visible') === 'on' }), 'Kontrol bulgusu eklendi', job.no), () => {
+          form.reset();
+          setEntry({ item: '', note: '' });
+          setEntryVersion(version => version + 1);
+        });
       }}>
         <FormError error={error} />
         <div className="grid-3">
-          <Field label="Kontrol maddesi" wide><input name="item" required minLength={3} maxLength={120} list="check-items" placeholder="Ör. Ön fren balata kalınlığı" /></Field>
-          <Field label="Sonuç"><select name="result"><option>Uygun</option><option>Takip edilmeli</option><option>Acil</option></select></Field>
-          <Field label="Ölçüm / açıklama" wide><input name="note" maxLength={600} placeholder="Ör. 3 mm, sol ön disk çizik" /></Field>
+          <Field label="Kontrol maddesi" wide><input name="item" required minLength={3} maxLength={120} list="check-items" value={entry.item} onChange={e => setEntry({ ...entry, item: e.target.value })} placeholder="Ör. Ön fren balata kalınlığı" /></Field>
+          <Field label="Sonuç"><select name="result" required defaultValue=""><option value="" disabled>Sonuç seçin</option><option>Uygun</option><option>Takip edilmeli</option><option>Acil</option></select></Field>
+          <Field label="Ölçüm / açıklama" wide><input name="note" maxLength={600} value={entry.note} onChange={e => setEntry({ ...entry, note: e.target.value })} placeholder="Ör. 3 mm, sol ön disk çizik" /></Field>
         </div>
+        <EntryAssistant key={entryVersion} mode="inspection" currentText={[entry.item, entry.note].filter(Boolean).join('\n')} onAccept={setEntry} />
         <datalist id="check-items">{['Ön fren balata kalınlığı', 'Arka fren balata kalınlığı', 'Fren diski yüzeyi', 'Fren hidroliği seviyesi ve nem oranı', 'Lastik diş derinliği', 'Akü sağlık testi', 'Motor yağı seviyesi', 'Soğutma sıvısı seviyesi', 'Ön düzen boşlukları', 'Amortisörler', 'Silecekler', 'Aydınlatma', 'Egzoz sistemi', 'OBD arıza kodları'].map(x => <option key={x} value={x} />)}</datalist>
         <div className="row-between"><label className="check"><input type="checkbox" name="visible" defaultChecked /> Müşteriye açık</label><button className="btn primary" disabled={busy}>Bulguyu kaydet</button></div>
       </form>

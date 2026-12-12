@@ -4,6 +4,7 @@ import { useApp } from './store';
 import { Button, Field, FormError, Modal, useFormRunner } from './ui';
 import { Icon } from './icons';
 import { DamageMap } from './car-art';
+import { EntryAssistant } from './entry-assistant';
 import {
   registerCustomerWithVehicle, addCustomer, addNote, addVehicle, balance, deliverJob, evaluateCustomer, evaluateVisit, openJob, recordPayment, requestAppointment,
   rescheduleAppointment, suggestedNextService, technicians, updateCustomer, updateVehicle, upsertLine, type CustomerInput, type VehicleInput,
@@ -143,6 +144,7 @@ export function IntakeForm({ open, onClose, appointment, onDone }: { open: boole
   const [vehicleId, setVehicleId] = useState(appointment?.vehicleId ?? '');
   const [fuel, setFuel] = useState(4);
   const [damages, setDamages] = useState<Damage[]>([]);
+  const [complaint, setComplaint] = useState(appointment?.note ?? '');
   useEffect(() => { const available = state.vehicles.filter(v=>v.customerId===customerId); if (!vehicleId && available.length===1) setVehicleId(available[0].id); }, [state.vehicles, customerId, vehicleId]);
   const vehicle = state.vehicles.find(v => v.id === vehicleId);
   const techs = technicians(state);
@@ -182,7 +184,8 @@ export function IntakeForm({ open, onClose, appointment, onDone }: { open: boole
               {(['Normal', 'Acil'] as JobPriority[]).map(p => <label key={p}><input type="radio" name="priority" checked={priority === p} onChange={() => setPriority(p)} />{p === 'Acil' ? <><Icon name="flame" size={14} />Acil</> : 'Normal'}</label>)}
             </div></div>
             <div className="field wide"><span className="field-label">Yakıt seviyesi</span><div className="fuel-pick">{Array.from({ length: 9 }, (_, i) => <button type="button" key={i} className={fuel === i ? 'active' : ''} onClick={() => setFuel(i)} aria-label={`Yakıt ${i}/8`}>{i === 0 ? 'E' : i === 8 ? 'F' : i === 4 ? '½' : ''}</button>)}</div></div>
-            <Field label="Müşteri şikâyeti / talebi" wide><textarea name="complaint" rows={3} required minLength={5} maxLength={800} defaultValue={appointment?.note} placeholder="Müşterinin kendi ifadesiyle" /></Field>
+            <Field label="Müşteri şikâyeti / talebi" wide><textarea name="complaint" rows={3} required minLength={5} maxLength={800} value={complaint} onChange={e => setComplaint(e.target.value)} placeholder="Müşterinin kendi ifadesiyle" /></Field>
+            <div className="field wide"><EntryAssistant key={vehicleId} mode="intake" currentText={complaint} onAccept={draft => setComplaint(draft.note)} /></div>
             <Field label="Araçta bırakılan eşyalar" wide><input name="belongings" maxLength={200} placeholder="Ör. çocuk koltuğu, yedek anahtar" /></Field>
           </div>
         </div>
