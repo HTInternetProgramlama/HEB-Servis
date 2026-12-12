@@ -20,7 +20,7 @@ import {
 } from '@/lib/commands';
 import { generateTechnicalDraft, type Suggestion } from '@/lib/advisor';
 import { fmtDate, fmtDateTime, km, money, qtyText } from '@/lib/format';
-import type { Channel, Estimate, InspectionResult, Job, JobStatus } from '@/lib/types';
+import { inspectionResults, type Channel, type Estimate, type InspectionResult, type Job, type JobStatus } from '@/lib/types';
 
 type Tab = 'overview' | 'inspection' | 'estimate' | 'payments' | 'history';
 const flow: JobStatus[] = ['Kabul edildi', 'İnceleniyor', 'Onay bekliyor', 'İşlemde', 'Son kontrol', 'Teslime hazır', 'Teslim edildi'];
@@ -147,7 +147,7 @@ function Overview({ job }: { job: Job }) {
 function Inspections({ job }: { job: Job }) {
   const { state, actor, run } = useApp();
   const { error, busy, submit } = useFormRunner();
-  const [entry, setEntry] = useState({ item: '', note: '' });
+  const [entry, setEntry] = useState({ item: '', note: '', result: '' });
   const [entryVersion, setEntryVersion] = useState(0);
   const [draft, setDraft] = useState<(ReturnType<typeof generateTechnicalDraft> & { causes?: string[]; ai?: boolean; notice?: string }) | null>(null);
   const [thinking, setThinking] = useState(false);
@@ -193,17 +193,17 @@ function Inspections({ job }: { job: Job }) {
         e.preventDefault(); const f = new FormData(e.currentTarget); const form = e.currentTarget;
         submit(() => run((s, a) => addInspection(s, a, job.id, { item: String(f.get('item')), result: String(f.get('result')) as InspectionResult, note: String(f.get('note')), customerVisible: f.get('visible') === 'on' }), 'Kontrol bulgusu eklendi', job.no), () => {
           form.reset();
-          setEntry({ item: '', note: '' });
+          setEntry({ item: '', note: '', result: '' });
           setEntryVersion(version => version + 1);
         });
       }}>
         <FormError error={error} />
         <div className="grid-3">
           <Field label="Kontrol maddesi" wide><input name="item" required minLength={3} maxLength={120} list="check-items" value={entry.item} onChange={e => setEntry({ ...entry, item: e.target.value })} placeholder="Ör. Ön fren balata kalınlığı" /></Field>
-          <Field label="Sonuç"><select name="result" required defaultValue=""><option value="" disabled>Sonuç seçin</option><option>Uygun</option><option>Takip edilmeli</option><option>Acil</option></select></Field>
+          <Field label="Sonuç"><select name="result" required value={entry.result} onChange={e => setEntry({ ...entry, result: e.target.value })}><option value="" disabled>Sonuç seçin</option>{inspectionResults.map(result => <option key={result}>{result}</option>)}</select></Field>
           <Field label="Ölçüm / açıklama" wide><input name="note" maxLength={600} value={entry.note} onChange={e => setEntry({ ...entry, note: e.target.value })} placeholder="Ör. 3 mm, sol ön disk çizik" /></Field>
         </div>
-        <EntryAssistant key={entryVersion} mode="inspection" currentText={[entry.item, entry.note].filter(Boolean).join('\n')} onAccept={setEntry} />
+        <EntryAssistant key={entryVersion} mode="inspection" currentText={[entry.item, entry.note].filter(Boolean).join('\n')} onAccept={draft => setEntry({ ...draft, result: draft.result ?? '' })} />
         <datalist id="check-items">{['Ön fren balata kalınlığı', 'Arka fren balata kalınlığı', 'Fren diski yüzeyi', 'Fren hidroliği seviyesi ve nem oranı', 'Lastik diş derinliği', 'Akü sağlık testi', 'Motor yağı seviyesi', 'Soğutma sıvısı seviyesi', 'Ön düzen boşlukları', 'Amortisörler', 'Silecekler', 'Aydınlatma', 'Egzoz sistemi', 'OBD arıza kodları'].map(x => <option key={x} value={x} />)}</datalist>
         <div className="row-between"><label className="check"><input type="checkbox" name="visible" defaultChecked /> Müşteriye açık</label><button className="btn primary" disabled={busy}>Bulguyu kaydet</button></div>
       </form>

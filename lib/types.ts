@@ -86,7 +86,8 @@ export interface Intake {
   customerAck: boolean; at: string; by: string;
 }
 
-export type InspectionResult = 'Uygun' | 'Takip edilmeli' | 'Acil';
+export const inspectionResults = ['Uygun', 'Takip edilmeli', 'Acil'] as const;
+export type InspectionResult = typeof inspectionResults[number];
 export interface Inspection {
   id: string; item: string; result: InspectionResult; note: string; customerVisible: boolean;
   photoPath?: string;

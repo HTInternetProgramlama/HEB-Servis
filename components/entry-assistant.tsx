@@ -1,8 +1,9 @@
 'use client';
 import { useId, useState } from 'react';
+import { inspectionResults, type InspectionResult } from '@/lib/types';
 import { Button, Field, FormError } from './ui';
 
-type Draft = { item: string; note: string };
+type Draft = { item: string; note: string; result: InspectionResult | null };
 
 export function EntryAssistant({ mode, currentText, onAccept }: {
   mode: 'inspection' | 'intake';
@@ -38,7 +39,10 @@ export function EntryAssistant({ mode, currentText, onAccept }: {
         setError(data?.error || 'Taslak alınamadı. Formu elle doldurabilirsiniz.');
         return;
       }
-      setDraft({ item: data.item, note: data.note });
+      const result = mode === 'inspection'
+        ? inspectionResults.find(value => value === data.result) ?? 'Takip edilmeli'
+        : null;
+      setDraft({ item: data.item, note: data.note, result });
     } catch {
       setError('Taslak alınamadı. Formu elle doldurabilirsiniz.');
     } finally {
@@ -53,7 +57,7 @@ export function EntryAssistant({ mode, currentText, onAccept }: {
       setApplied(false);
       setOpen(true);
     }}>Yapay zekâ ile yaz</Button>
-    {applied && <p className="small muted" role="status">Taslak forma eklendi. Metni düzenleyebilirsiniz.</p>}
+    {applied && <p className="small muted" role="status">Taslak forma eklendi. Alanları düzenleyebilirsiniz.</p>}
     <div id={panelId} hidden={!open}>
       {open && <div className="ai-panel">
         <Field label="Gözleminizi kendi cümlelerinizle yazın">
@@ -67,6 +71,7 @@ export function EntryAssistant({ mode, currentText, onAccept }: {
         {draft && <div className="stack" aria-live="polite">
           {mode === 'inspection' && <p className="small"><strong>Kontrol maddesi</strong><br />{draft.item}</p>}
           <p className="small"><strong>{mode === 'inspection' ? 'Ölçüm / açıklama' : 'Müşteri şikâyeti / talebi'}</strong><br />{draft.note}</p>
+          {draft.result && <p className="small"><strong>Önerilen sonuç</strong><br />{draft.result}</p>}
           <div className="form-actions">
             <Button size="sm" variant="primary" onClick={() => { onAccept(draft); close(); setApplied(true); }}>Kabul et ve doldur</Button>
             <Button size="sm" variant="ghost" onClick={close}>Vazgeç</Button>
