@@ -62,7 +62,7 @@ export function flattenState(state: State): Rows {
   (state.stockItems ?? []).forEach(i => put('stock_items', { id: i.id, code: i.code, name: i.name, unit: i.unit, minimum: i.minimum, active: i.active }));
   (state.stockMovements ?? []).forEach(m => put('stock_movements', { id: m.id, item_id: m.itemId, kind: m.kind, quantity: m.quantity, reason: m.reason, job_id: m.jobId || null, at: m.at, by: who(m.by), by_name: m.by }));
   (state.technicianAwards ?? []).forEach(a => put('technician_awards', { id: a.id, technician_id: a.technicianId, badge: a.badge, title: a.title, reason: a.reason, reward: a.reward, job_id: a.jobId || null, at: a.at, by: who(a.by), by_name: a.by }));
-  state.reminders.forEach(r => put('reminder_logs', { id: r.id, vehicle_id: r.vehicleId, result: r.result, note: r.note, at: r.at, by: who(r.by), by_name: r.by }));
+  state.reminders.forEach(r => put('reminder_logs', { id: r.id, vehicle_id: r.vehicleId, customer_id: r.customerId ?? null, appointment_id: r.appointmentId ?? null, follow_up_date: r.followUpDate ?? null, result: r.result, note: r.note, at: r.at, by: r.actorId ?? who(r.by), by_name: r.by }));
   (state.recognitions ?? []).forEach(r => put('recognitions', { id: r.id, kind: r.kind, technician_id: r.technicianId, from_user: r.fromUser ?? null, from_customer: r.fromCustomer ?? null, job_id: r.jobId ?? null, message: r.message, at: r.at }));
   state.audit.forEach(a => put('audit_log', { id: a.id, at: a.at, by: who(a.by), by_name: a.by, role: a.role, action: a.action, ref: a.ref || null }));
   return result;
@@ -106,7 +106,7 @@ export async function readRelationalState(client: Pick<PoolClient, "query">, opt
     stockItems: d.stock_items.map(i => ({ id: i.id, code: i.code, name: i.name, unit: i.unit, minimum: i.minimum, active: i.active })),
     stockMovements: d.stock_movements.map(m => ({ id: m.id, itemId: m.item_id, kind: m.kind, quantity: m.quantity, reason: m.reason, jobId: m.job_id ?? undefined, at: iso(m.at)!, by: m.by_name })),
     technicianAwards: d.technician_awards.map(a => ({ id: a.id, technicianId: a.technician_id, badge: a.badge, title: a.title, reason: a.reason, reward: a.reward, jobId: a.job_id ?? undefined, at: iso(a.at)!, by: a.by_name })),
-    reminders: d.reminder_logs.map(r => ({ id: r.id, vehicleId: r.vehicle_id, result: r.result, note: empty(r.note), at: iso(r.at)!, by: r.by_name })),
+    reminders: d.reminder_logs.map(r => ({ id: r.id, vehicleId: r.vehicle_id, customerId: r.customer_id ?? undefined, appointmentId: r.appointment_id ?? undefined, followUpDate: r.follow_up_date ?? undefined, actorId: r.by ?? undefined, result: r.result, note: empty(r.note), at: iso(r.at)!, by: r.by_name })),
     audit: d.audit_log.map(a => ({ id: a.id, at: iso(a.at)!, by: a.by_name, role: a.role, action: a.action, ref: a.ref ?? undefined })),
     catalog: d.catalog_items.map(c => ({ id: c.id, kind: c.kind, code: c.code, name: c.name, unit: c.unit, unitPrice: c.unit_price, active: c.active })),
   };

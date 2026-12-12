@@ -12,7 +12,8 @@ import { CarImage, Plate, VehicleCell } from '@/components/vehicle-identity';
 import { AppointmentForm, IntakeForm } from '@/components/forms';
 import { confirmAppointment, findClash, resourceName, serviceName, setAppointmentStatus } from '@/lib/commands';
 import { addDays, fmtDate, fmtDateTime, fmtLongDate, hhmm, minutes, today, weekday } from '@/lib/format';
-import type { Appointment } from '@/lib/types';
+import type { Appointment, ReminderLog } from '@/lib/types';
+import { CallHistory, CallLogModal, CallStatus } from '@/components/call-history';
 import styles from './appointments.module.css';
 
 const SLOT = 30, ROW = 44, WEEK_ROW = 100;
@@ -22,11 +23,20 @@ export default function AppointmentsPage() {
   const router = useRouter();
   const [day, setDay] = useState(today());
   const [view, setView] = useState<'week' | 'day'>('week');
-  const [showRequests, setShowRequests] = useState(false);
+  const [panel, setPanel] = useState<'calendar' | 'requests' | 'calls'>('calendar');
+  const showRequests = panel === 'requests';
+  const showCalls = panel === 'calls';
+  const [loggingId, setLoggingId] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [form, setForm] = useState<null | { preset?: Partial<Appointment>; editing?: Appointment }>(null);
   const [intake, setIntake] = useState<Appointment | null>(null);
-  useEffect(() => { const d = new URLSearchParams(location.search).get('tarih'); if (d && /^\d{4}-\d{2}-\d{2}$/.test(d)) setDay(d) }, []);
+  useEffect(() => {
+    const query = new URLSearchParams(location.search);
+    const appointment = state.appointments.find(a => a.id === query.get('id'));
+    const date = appointment?.date ?? query.get('tarih');
+    if (date && /^\d{4}-\d{2}-\d{2}$/.test(date)) setDay(date);
+    if (appointment) setSelected(appointment.id);
+  }, []);
 
   const s = state.settings;
   const weekStart = addDays(day, 1 - weekday(day));
@@ -40,6 +50,25 @@ export default function AppointmentsPage() {
   const closedDay = !s.workDays.includes(weekday(day));
   const inactive = list.filter(a => a.status === 'İptal' || a.status === 'Gelmedi');
   const sel = state.appointments.find(a => a.id === selected);
+  const logging = state.appointments.find(a => a.id === loggingId);
+  const loggingVehicle = logging && state.vehicles.find(vehicle => vehicle.id === logging.vehicleId);
+  const callsByAppointment = new Map<string, ReminderLog[]>();
+  for (const call of [...state.reminders].reverse()) {
+    if (!call.appointmentId) continue;
+    const calls = callsByAppointment.get(call.appointmentId);
+    if (calls) calls.push(call);
+    else callsByAppointment.set(call.appointmentId, [call]);
+  }
+  const followUps = state.appointments.flatMap(appointment => {
+    const call = callsByAppointment.get(appointment.id)?.[0];
+    return call?.followUpDate ? [{ appointment, call, date: call.followUpDate }] : [];
+  }).sort((a, b) => a.date.localeCompare(b.date) || a.appointment.no.localeCompare(b.appointment.no));
+
+  function openAppointment(appointment: Appointment) {
+    setDay(appointment.date);
+    setSelected(appointment.id);
+    setPanel('calendar');
+  }
   const v = (id: string) => state.vehicles.find(x => x.id === id);
   const c = (id: string) => state.customers.find(x => x.id === id);
   const nowMin = (() => { const d = new Date(); return d.getHours() * 60 + d.getMinutes() })();
@@ -51,13 +80,15 @@ export default function AppointmentsPage() {
       actions={<Button variant="primary" icon="plus" onClick={() => setForm({ preset: { date: day } })}>Yeni randevu</Button>} />
     <div className="toolbar heb-calendar-toolbar">
       <div className="btn-group" role="group" aria-label="Randevu görünümü">
-        <Button variant={!showRequests && view === 'week' ? 'primary' : undefined} aria-pressed={!showRequests && view === 'week'} onClick={() => { setView('week'); setShowRequests(false); }}>Haftalık</Button>
-        <Button variant={!showRequests && view === 'day' ? 'primary' : undefined} aria-pressed={!showRequests && view === 'day'} onClick={() => { setView('day'); setShowRequests(false); }}>Günlük</Button>
+        <Button variant={panel === 'calendar' && view === 'week' ? 'primary' : undefined} aria-pressed={panel === 'calendar' && view === 'week'} onClick={() => { setView('week'); setPanel('calendar'); }}>Haftalık</Button>
+        <Button variant={panel === 'calendar' && view === 'day' ? 'primary' : undefined} aria-pressed={panel === 'calendar' && view === 'day'} onClick={() => { setView('day'); setPanel('calendar'); }}>Günlük</Button>
       </div>
-      <Button icon="clipboard" variant={showRequests ? 'primary' : 'default'} aria-pressed={showRequests} onClick={() => setShowRequests(shown => !shown)}>
+      <Button icon="clipboard" variant={showRequests ? 'primary' : 'default'} aria-pressed={showRequests} onClick={() => setPanel(showRequests ? 'calendar' : 'requests')}>
         Bekleyen talepler <span className={styles.count}>{requests.length}</span>
       </Button>
-      {!showRequests && <>
+      <Button icon="phone" variant={showCalls ? 'primary' : 'default'} aria-pressed={showCalls}
+        onClick={() => setPanel(showCalls ? 'calendar' : 'calls')}>Geri aramalar <span className={styles.count}>{followUps.length}</span></Button>
+      {panel === 'calendar' && <>
       <div className="btn-group">
         <Button icon="left" aria-label={view === 'week' ? 'Önceki hafta' : 'Önceki gün'} onClick={() => setDay(addDays(day, view === 'week' ? -7 : -1))} />
         <Button onClick={() => setDay(today())} disabled={day === today()}>Bugün</Button>
@@ -71,10 +102,22 @@ export default function AppointmentsPage() {
       </>}
     </div>
 
-    {showRequests ? <Card title="Onay bekleyen talepler">
+    {showCalls ? <Card title="Planlanan geri aramalar" flush>
+      {followUps.length ? <div className="table-wrap"><table className="table">
+        <thead><tr><th>Geri arama tarihi</th><th>Müşteri / randevu</th><th>Son aramanın notu</th><th /></tr></thead>
+        <tbody>{followUps.map(({ appointment, call, date }) => <tr key={appointment.id}>
+          <td><time dateTime={date}>{fmtDate(date)}</time>{date < today() && <small className="cell-sub text-bad">Gecikti</small>}</td>
+          <td><strong>{c(appointment.customerId)?.name ?? 'Müşteri'}</strong><small className="cell-sub">{appointment.no} · {v(appointment.vehicleId)?.plate}</small></td>
+          <td><p className="small">{call.note}</p><small className="muted">{call.by} · {fmtDateTime(call.at)}</small></td>
+          <td><div className="btn-row"><Button size="sm" onClick={() => openAppointment(appointment)}>Randevuyu aç</Button>
+            <Button size="sm" icon="phone" onClick={() => setLoggingId(appointment.id)}>Arama kaydı</Button></div></td>
+        </tr>)}</tbody>
+      </table></div> : <Empty icon="phone" title="Planlanan geri arama yok" />}
+    </Card> : showRequests ? <Card title="Onay bekleyen talepler">
       {requests.length ? <ul className={styles.requests}>{requests.map(a => {
         const clash = findClash(state, a);
         const vehicle = v(a.vehicleId);
+        const lastCall = callsByAppointment.get(a.id)?.[0];
         return <li key={a.id} className={styles.request}>
           <div className={styles.requestHeader}>
             <time dateTime={`${a.date}T${a.time}`}>{fmtDate(a.date, { weekday: 'short', day: 'numeric', month: 'long' })} · <strong>{a.time}</strong></time>
@@ -93,13 +136,18 @@ export default function AppointmentsPage() {
             <div><dt>Alan</dt><dd>{resourceName(state, a.resourceId)}</dd></div>
             <div><dt>Talep</dt><dd>{a.source} · {a.createdBy}</dd></div>
           </dl>
+          <div className="row-between wrap"><CallStatus call={lastCall} />
+            {lastCall && <small className="muted"><time dateTime={lastCall.at}>{fmtDateTime(lastCall.at)}</time> · {lastCall.by}</small>}
+          </div>
+          {lastCall?.note && <p className={styles.callNote}>{lastCall.note}</p>}
           {a.earlierReason && <p className="small"><strong>Daha erken randevu talebi</strong><br />{a.earlierReason}</p>}
           {clash && <p className={styles.clash}><Icon name="alert" size={14} />{clash.no} ile çakışıyor</p>}
           <div className={styles.actions}>
             <Button size="sm" variant="primary" disabled={!!clash} onClick={() => run((s, ac) => confirmAppointment(s, ac, a.id), `${a.no} randevusu onaylandı`, a.no)}>Onayla</Button>
             <Button size="sm" onClick={() => setForm({ editing: a })}>Saat değiştir</Button>
             <Button size="sm" variant="ghost" onClick={() => { if (confirm(`${a.no} talebi iptal edilsin mi?`)) run((s, ac) => setAppointmentStatus(s, ac, a.id, 'İptal'), `${a.no} talebi iptal edildi`, a.no) }}>İptal</Button>
-            <Button size="sm" variant="link" onClick={() => { setDay(a.date); setSelected(a.id); setShowRequests(false); }}>Takvimde aç</Button>
+            <Button size="sm" icon="phone" onClick={() => setLoggingId(a.id)}>Arama kaydı</Button>
+            <Button size="sm" variant="link" onClick={() => openAppointment(a)}>Takvimde aç</Button>
           </div>
         </li>;
       })}</ul> : <Empty icon="check" title="Bekleyen talep yok" />}
@@ -159,19 +207,21 @@ export default function AppointmentsPage() {
       </Card>
 
       {(sel || !!inactive.length) && <div className={`schedule-side ${sel ? styles.selectedDetails : ''}`}>
-        {sel ? <AppointmentDetail a={sel} onClose={() => setSelected(null)} onEdit={() => setForm({ editing: sel })} onIntake={() => setIntake(sel)} /> : null}
+        {sel ? <AppointmentDetail a={sel} calls={callsByAppointment.get(sel.id) ?? []} onLog={() => setLoggingId(sel.id)} onClose={() => setSelected(null)} onEdit={() => setForm({ editing: sel })} onIntake={() => setIntake(sel)} /> : null}
         {!!inactive.length && <Card title="İptal / gelmedi" flush>
-          <ul className="req-list compact">{inactive.map(a => <li key={a.id}><span className="mono">{a.time}</span> <Plate value={v(a.vehicleId)?.plate ?? ''} size="sm" /> <Status value={a.status} /></li>)}</ul>
+          <ul className="req-list compact">{inactive.map(a => <li key={a.id}><span className="mono">{a.time}</span> <Plate value={v(a.vehicleId)?.plate ?? ''} size="sm" /> <Status value={a.status} /> <Button size="sm" variant="link" onClick={() => openAppointment(a)}>Aç</Button></li>)}</ul>
         </Card>}
       </div>}
     </div>}
 
+    {logging && loggingVehicle && <CallLogModal key={logging.id} vehicle={loggingVehicle} appointment={logging}
+      calls={callsByAppointment.get(logging.id) ?? []} onClose={() => setLoggingId(null)} />}
     {form && <AppointmentForm open onClose={() => setForm(null)} preset={form.preset} editing={form.editing} />}
     {intake && <IntakeForm open appointment={intake} onClose={() => setIntake(null)} onDone={id => router.push(detailHref('/is-emirleri/detay', id))} />}
   </>;
 }
 
-function AppointmentDetail({ a, onClose, onEdit, onIntake }: { a: Appointment; onClose: () => void; onEdit: () => void; onIntake: () => void }) {
+function AppointmentDetail({ a, calls, onLog, onClose, onEdit, onIntake }: { a: Appointment; calls: ReminderLog[]; onLog: () => void; onClose: () => void; onEdit: () => void; onIntake: () => void }) {
   const { state, run } = useApp();
   const [confirmNoShow, setConfirmNoShow] = useState(false);
   const veh = state.vehicles.find(x => x.id === a.vehicleId), cus = state.customers.find(x => x.id === a.customerId);
@@ -182,6 +232,11 @@ function AppointmentDetail({ a, onClose, onEdit, onIntake }: { a: Appointment; o
       <KV items={[['Müşteri', cus ? <Link href={detailHref('/musteriler/detay', cus.id)}>{cus.name}</Link> : '—'], ['Telefon', cus?.phone ?? '—'], ['Hizmet', serviceName(state, a.serviceId)], ['Alan', resourceName(state, a.resourceId)], ['Zaman', `${fmtDate(a.date)} ${a.time} · ${a.duration} dk`], ['Kanal', a.source], ['Oluşturan', `${a.createdBy} · ${fmtDateTime(a.createdAt)}`]]} />
       {a.earlierReason && <div className="banner warn"><span><strong>Daha erken randevu talebi.</strong> {a.earlierReason}</span></div>}
       {a.note && <p className="quote">{a.note}</p>}
+      <section className="stack" aria-label="Randevu arama geçmişi">
+        <div className="row-between wrap"><h3 className="mini-head">Arama geçmişi</h3><Button size="sm" icon="phone" onClick={onLog}>Arama kaydı</Button></div>
+        {calls[0]?.followUpDate && <p className="small"><strong>Geri arama</strong> · {fmtDate(calls[0].followUpDate)}</p>}
+        <CallHistory calls={calls} />
+      </section>
       <div className="btn-row">
         {a.status === 'Bekliyor' && <Button variant="primary" onClick={() => run((s, ac) => confirmAppointment(s, ac, a.id), `${a.no} onaylandı`, a.no)}>Onayla</Button>}
         {a.status === 'Onaylı' && <>

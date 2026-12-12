@@ -51,6 +51,7 @@
 .details > div { display: grid; grid-template-columns: 4em minmax(0, 1fr); gap: 8px; }
 .details dt { color: var(--muted); }
 .details dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
+.callNote { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font-size: 12px; margin: 0; }
 .clash { display: flex; gap: 6px; align-items: center; margin: 0; color: var(--bad); font-size: 12px; overflow-wrap: anywhere; }
 .clash svg { flex: none; }
 .actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: auto; padding-top: 9px; border-top: 1px solid var(--line); }

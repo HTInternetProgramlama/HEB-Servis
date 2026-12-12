@@ -7,13 +7,14 @@ import { useApp } from '@/components/store';
 import { Button, Card, Empty, KV, PageHeader, Score, Stat, Status, Tabs } from '@/components/ui';
 import { Icon } from '@/components/icons';
 import { VehicleCell } from '@/components/vehicle-identity';
+import { CallHistory } from '@/components/call-history';
 import { CustomerAccess } from '@/components/customer-access';
 import { AppointmentForm, CustomerForm, EvaluationForm, NoteForm, VehicleForm } from '@/components/forms';
 import { amountDue, amountPaid, balance, can, customerScore, editNote, resourceName, serviceName } from '@/lib/commands';
 import { fmtDate, fmtDateTime, money } from '@/lib/format';
 import type { Job } from '@/lib/types';
 
-type Tab = 'vehicles' | 'visits' | 'appointments' | 'notes' | 'evaluations';
+type Tab = 'vehicles' | 'visits' | 'appointments' | 'calls' | 'notes' | 'evaluations';
 
 export default function Page() {
   return <Suspense><CustomerDetail /></Suspense>;
@@ -31,6 +32,7 @@ function CustomerDetail() {
   const vehicles = state.vehicles.filter(v => v.customerId === c.id);
   const jobs = state.jobs.filter(j => j.customerId === c.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const appts = state.appointments.filter(a => a.customerId === c.id).sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
+  const calls = state.reminders.filter(call => call.customerId === c.id).reverse();
   const notes = state.notes.filter(n => n.customerId === c.id).sort((a, b) => b.at.localeCompare(a.at));
   const evals = state.evaluations.filter(e => e.customerId === c.id);
   const score = customerScore(state, c.id);
@@ -50,7 +52,7 @@ function CustomerDetail() {
     </div>
     <div className="detail-layout">
       <div className="detail-main">
-        <Tabs value={tab} onChange={setTab} items={[['vehicles', 'Araçlar', vehicles.length], ['visits', 'Servis geçmişi', jobs.length], ['appointments', 'Randevular', appts.length], ['notes', 'İç notlar', notes.length], ['evaluations', 'Değerlendirmeler', evals.length]]} />
+        <Tabs value={tab} onChange={setTab} items={[['vehicles', 'Araçlar', vehicles.length], ['visits', 'Servis geçmişi', jobs.length], ['appointments', 'Randevular', appts.length], ['calls', 'Arama geçmişi', calls.length], ['notes', 'İç notlar', notes.length], ['evaluations', 'Değerlendirmeler', evals.length]]} />
         {tab === 'vehicles' && <Card flush>{vehicles.length ? <table className="table"><thead><tr><th>Araç</th><th className="hide-sm">Yakıt / vites</th><th className="hide-sm">Sonraki bakım</th><th>Durum</th></tr></thead>
           <tbody>{vehicles.map(v => { const open = state.jobs.find(j => j.vehicleId === v.id && !['Teslim edildi', 'İptal'].includes(j.status)); return <tr key={v.id}>
             <td><Link href={detailHref('/araclar/detay', v.id)}><VehicleCell vehicle={v} /></Link></td><td className="hide-sm">{v.fuel} · {v.transmission}</td>
@@ -63,6 +65,9 @@ function CustomerDetail() {
             <td className="actions">{can(actor, 'evaluation.write') && <Button size="sm" icon="star" onClick={() => setEvalJob(j)}>{evals.some(e => e.jobId === j.id) ? 'Güncelle' : 'Değerlendir'}</Button>}</td></tr>)}</tbody></table> : <Empty icon="wrench" title="Servis kaydı yok" />}</Card>}
         {tab === 'appointments' && <Card flush>{appts.length ? <table className="table"><thead><tr><th>No</th><th>Tarih</th><th className="hide-sm">Hizmet</th><th className="hide-sm">Kanal</th><th>Durum</th></tr></thead>
           <tbody>{appts.map(a => <tr key={a.id}><td className="mono">{a.no}</td><td>{fmtDate(a.date)} {a.time}<small className="cell-sub">{resourceName(state, a.resourceId)}</small></td><td className="hide-sm">{serviceName(state, a.serviceId)}</td><td className="hide-sm">{a.source}</td><td><Status value={a.status} /></td></tr>)}</tbody></table> : <Empty icon="calendar" title="Randevu yok" />}</Card>}
+        {tab === 'calls' && <Card title="Arama geçmişi">
+          <CallHistory calls={calls} showContext />
+        </Card>}
         {tab === 'notes' && <Card title="İç notlar" sub="Yalnız yönetici ve danışmanlar görür; portal, servis formu ve ön değerlendirme girdilerinden çıkarılır." actions={<Button size="sm" icon="plus" onClick={() => setModal('note')}>Not ekle</Button>} flush>
           {notes.length ? <ul className="note-list">{notes.map(n => <li key={n.id}>
             <div className="row-between"><span className="tag slate">{n.category}</span><small className="muted">{n.by} · {fmtDateTime(n.at)}{n.jobId && <> · <Link href={detailHref('/is-emirleri/detay', n.jobId)}>{state.jobs.find(j => j.id === n.jobId)?.no}</Link></>}</small></div>

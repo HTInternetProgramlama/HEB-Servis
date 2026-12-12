@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { seed } from '../lib/seed';
 import {
   addCustomer, addInspection, completeInspection, addNote, addVehicle, allowedMoves, amountDue, balance, confirmAppointment, createEstimateDraft, decideEstimate,
-  deliverJob, estimateTotals, evaluateVisit, lineTotals, moveJob, openJob, portalView, recordInspectionRepair, recordInspectionRepairWithParts, recordPayment, recordStockMovement, requestAppointment, sendEstimate, stockBalance,
+  deliverJob, estimateTotals, evaluateVisit, lineTotals, logReminder, moveJob, openJob, portalView, recordInspectionRepair, recordInspectionRepairWithParts, recordPayment, recordStockMovement, requestAppointment, sendEstimate, stockBalance,
   setAppointmentStatus, toggleInspectionVisibility, updateCustomer, upsertLine, can,
 } from '../lib/rules';
 import { generateTechnicalDraft } from '../lib/advisor';
@@ -31,6 +31,28 @@ function withSentEstimate() {
   s = sendEstimate(s, advisor, id, clock);
   return { s, id };
 }
+
+test('randevu aramaları doğru kayda yazılır ve geri arama planı doğrulanır', () => {
+  const initial = requestAppointment(base(), ayse, slot, clock);
+  const appointment = initial.appointments[0];
+  const input = { appointmentId: appointment.id, vehicleId: appointment.vehicleId, result: 'Daha sonra aranacak' as const, note: 'Mesai çıkışında ulaşılabilir.' };
+  assert.throws(() => logReminder(initial, ayse, input, clock), /yetki/);
+  assert.throws(() => logReminder(initial, advisor, { ...input, vehicleId: 'v2' }, clock), /eşleşmiyor/);
+  assert.throws(() => logReminder(initial, advisor, input, clock), /Geri arama tarihi/);
+  assert.throws(() => logReminder(initial, advisor, { ...input, followUpDate: '2099-02-30' }, clock), /geri arama tarihi/);
+  const recorded = logReminder(initial, advisor, { ...input, followUpDate: '2099-01-06' }, clock);
+  const call = recorded.reminders[0];
+  assert.equal(call.appointmentId, appointment.id);
+  assert.equal(call.customerId, appointment.customerId);
+  assert.equal(call.actorId, advisor.userId);
+  assert.equal(call.at, clock.toISOString());
+  assert.equal(call.note, input.note);
+  assert.equal(call.followUpDate, '2099-01-06');
+  const updated = logReminder(recorded, admin, { ...input, result: 'Görüşüldü', note: 'Randevu teyit edildi.' }, clock);
+  assert.equal(updated.reminders.length, 2);
+  assert.equal(updated.reminders[0].followUpDate, '2099-01-06');
+  assert.equal(updated.reminders.at(-1)?.followUpDate, undefined);
+});
 
 test('erken randevu talebi, teknik aciliyet ve atölye önceliği ayrı kararlar olarak saklanır', () => {
   const input = { ...slot, earlierReason: '  Şehir dışına çıkacağım.  ' };

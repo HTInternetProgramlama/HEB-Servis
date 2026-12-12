@@ -164,8 +164,14 @@ export interface TechnicianAward {
   reward: string; jobId?: string; at: string; by: string;
 }
 
-export type ReminderResult = 'Randevu alındı' | 'Ulaşılamadı' | 'Daha sonra aranacak' | 'İstemiyor';
-export interface ReminderLog { id: string; vehicleId: string; result: ReminderResult; note: string; at: string; by: string }
+export const reminderResults = ['Randevu alındı', 'Ulaşılamadı', 'Daha sonra aranacak', 'İstemiyor'] as const;
+export const appointmentCallResults = ['Görüşüldü', 'Ulaşılamadı', 'Daha sonra aranacak', 'Mesaj bırakıldı'] as const;
+export type ReminderResult = typeof reminderResults[number];
+export type CallResult = ReminderResult | typeof appointmentCallResults[number];
+export interface ReminderLog {
+  id: string; vehicleId: string; customerId?: string; appointmentId?: string; result: CallResult;
+  note: string; at: string; by: string; actorId?: string; followUpDate?: string;
+}
 
 export interface AuditEntry { id: string; at: string; by: string; role: Role; action: string; ref?: string }
 

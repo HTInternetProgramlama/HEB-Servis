@@ -7,6 +7,7 @@ import { useSearchParams } from 'next/navigation';
 import { useApp } from '@/components/store';
 import { Button, Card, Empty, KV, PageHeader, Status } from '@/components/ui';
 import { BrandMark, CarDrawing, Plate } from '@/components/vehicle-identity';
+import { CallHistory } from '@/components/call-history';
 import { AppointmentForm, VehicleForm } from '@/components/forms';
 import { inspectionIssue } from '@/lib/types';
 import { amountDue, can, serviceName, staffName } from '@/lib/rules';
@@ -25,6 +26,7 @@ function VehicleDetail() {
   const owner = state.customers.find(c => c.id === v.customerId);
   const jobs = state.jobs.filter(j => j.vehicleId === v.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const findings = jobs.flatMap(j => j.inspections.filter(inspectionIssue).map(i => ({ ...i, job: j })));
+  const calls = state.reminders.filter(call => call.vehicleId === v.id).reverse();
   const due = (v.nextServiceDate && v.nextServiceDate <= today()) || (v.nextServiceKm && v.km >= v.nextServiceKm);
 
   return <>
@@ -44,6 +46,9 @@ function VehicleDetail() {
             </div>
           </li>)}</ol> : <Empty icon="wrench" title="Servis kaydı yok" />}
         </Card>
+        {can(actor, 'reminder.write') && calls.length > 0 && <Card title="Arama geçmişi">
+          <CallHistory calls={calls} showContext />
+        </Card>}
         <Card title="Takip gerektiren bulgular" sub="Önceki ziyaretlerde “takip edilmeli” veya “acil” işaretlenen kontroller" flush>
           {findings.length ? <table className="table"><thead><tr><th>Bulgu</th><th>Sonuç</th><th className="hide-sm">Açıklama</th><th>Ziyaret</th></tr></thead>
             <tbody>{findings.map(f => <tr key={f.id}><td>{f.item}</td><td><Status value={f.result} /></td><td className="hide-sm small">{f.note}</td><td><Link className="mono small" href={detailHref('/is-emirleri/detay', f.job.id)}>{f.job.no}</Link></td></tr>)}</tbody></table>

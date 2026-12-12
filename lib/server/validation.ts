@@ -1,3 +1,4 @@
+import { appointmentCallResults, reminderResults } from '../types';
 import { validWarrantyDate } from '../warranty';
 import type { Command } from '../command-list';
 import { isLogo, appearanceOptions } from '../branding';
@@ -58,7 +59,7 @@ const specs: Record<Command['name'], Check[]> = {
   recordStockMovement: [object({ itemId: str, kind: one('Giriş', 'Çıkış'), quantity: num, reason: str, jobId: optional(str) })],
   awardTechnician: [object({ technicianId: str, badge: one('Kalite', 'Dakiklik', 'İşbirliği', 'Ustalık'), title: str, reason: str, reward: str, jobId: optional(str) })],
   upsertCatalog: [object({ kind, code: str, name: str, unit: str, unitPrice: num, active: bool }), optional(str)],
-  logReminder: [object({ vehicleId: str, result: one('Randevu alındı', 'Ulaşılamadı', 'Daha sonra aranacak', 'İstemiyor'), note: str })],
+  logReminder: [object({ vehicleId: str, appointmentId: optional(str), result: one(...reminderResults, ...appointmentCallResults), note: str, followUpDate: optional(str) })],
   updateSettings: [settings],
   upsertUser: [object({ name: str, email: str, phone: str, role: one('admin', 'advisor', 'technician', 'customer'), customerId: optional(str), active: bool }), optional(str)],
 };

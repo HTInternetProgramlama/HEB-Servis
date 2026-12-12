@@ -1,9 +1,9 @@
 import { dayLoad, resourceFree } from './capacity';
 import { validWarrantyDate } from './warranty';
-import { inspectionIssue, inspectionPending, inspectionResults, inspectionShared } from './types';
+import { appointmentCallResults, inspectionIssue, inspectionPending, inspectionResults, inspectionShared, reminderResults } from './types';
 import type {
   Actor, Appointment, Channel, CatalogItem, Customer, CustomerNote, Damage, Estimate, EstimateLine, Evaluation,
-  Inspection, InspectionRepairStep, InspectionResult, Job, JobPriority, JobStatus, NoteCategory, Payment, PaymentMethod, ReminderResult, Role,
+  Inspection, InspectionRepairStep, InspectionResult, Job, JobPriority, JobStatus, NoteCategory, Payment, PaymentMethod, CallResult, Role,
   Settings, State, User, Vehicle, RepairPartInput, StockItem, StockMovement, TechnicianAward,
 } from './types';
 import { appearanceOptions, type AppearanceKey, isHex, isLogo, LOGO_MAX_CHARS, normalizeBranding } from './branding';
@@ -639,10 +639,31 @@ export function upsertCatalog(state: State, actor: Actor, item: Omit<CatalogItem
   const clean = { ...item, code: item.code.trim().toLocaleUpperCase('tr'), name: item.name.trim() };
   return { ...state, catalog: id ? state.catalog.map(c => c.id === id ? { ...clean, id } : c) : [...state.catalog, { ...clean, id: uid() }] };
 }
-export function logReminder(state: State, actor: Actor, input: { vehicleId: string; result: ReminderResult; note: string }, clock = new Date()): State {
+export function logReminder(state: State, actor: Actor, input: {
+  vehicleId: string; appointmentId?: string; result: CallResult; note: string; followUpDate?: string;
+}, clock = new Date()): State {
   need(actor, 'reminder.write');
-  ensure(state.vehicles.some(v => v.id === input.vehicleId), 'Araç bulunamadı.');
-  return { ...state, reminders: [...state.reminders, { id: uid(), ...input, note: input.note.trim(), by: actor.name, ...stamp(clock) }] };
+  const vehicle = state.vehicles.find(v => v.id === input.vehicleId);
+  ensure(vehicle, 'Araç bulunamadı.');
+  const appointment = input.appointmentId ? state.appointments.find(a => a.id === input.appointmentId) : undefined;
+  ensure(!input.appointmentId || (appointment && appointment.vehicleId === vehicle.id), 'Randevu ile araç eşleşmiyor.');
+  const allowed: readonly CallResult[] = appointment ? appointmentCallResults : reminderResults;
+  ensure(allowed.includes(input.result), 'Geçerli bir arama sonucu seçin.');
+  const note = input.note.trim();
+  ensure(note.length <= 1000, 'Arama notu en fazla 1000 karakter olabilir.');
+  if (appointment && ['Görüşüldü', 'Mesaj bırakıldı', 'Daha sonra aranacak'].includes(input.result)) {
+    ensure(note.length >= 3, 'Görüşme veya takip ayrıntısını yazın.');
+  }
+  const followUpDate = input.followUpDate || undefined;
+  if (followUpDate) {
+    ensure(input.result === 'Daha sonra aranacak', 'Geri arama tarihi yalnız takip gereken görüşmelerde seçilebilir.');
+    ensure(validWarrantyDate(followUpDate) && followUpDate >= today(clock), 'Bugün veya sonrasına bir geri arama tarihi seçin.');
+  }
+  if (appointment && input.result === 'Daha sonra aranacak') ensure(followUpDate, 'Geri arama tarihi seçin.');
+  return { ...state, reminders: [...state.reminders, {
+    id: uid(), vehicleId: vehicle.id, customerId: appointment?.customerId ?? vehicle.customerId, appointmentId: appointment?.id,
+    result: input.result, note, followUpDate, by: actor.name, actorId: actor.userId, ...stamp(clock),
+  }] };
 }
 export function updateSettings(state: State, actor: Actor, settings: Settings): State {
   ensure(JSON.stringify(settings.motivation ?? null) === JSON.stringify(state.settings.motivation ?? null), 'Motivasyon hedefleri kendi yönetim formundan güncellenmeli.');
@@ -711,7 +732,7 @@ export function dueReminders(state: State, clock = new Date()) {
     const due = (daysLeft !== null && daysLeft <= 30) || (kmLeft !== null && kmLeft <= 1500);
     if (!due) return [];
     const open = state.appointments.some(a => a.vehicleId === v.id && ['Bekliyor', 'Onaylı'].includes(a.status) && a.date >= day);
-    const last = state.reminders.filter(r => r.vehicleId === v.id).at(-1);
+    const last = state.reminders.filter(r => r.vehicleId === v.id && !r.appointmentId && (!r.customerId || r.customerId === v.customerId)).at(-1);
     return [{ vehicle: v, daysLeft, kmLeft, overdue: (daysLeft !== null && daysLeft < 0) || (kmLeft !== null && kmLeft < 0), hasAppointment: open, last }];
   }).sort((a, b) => (a.daysLeft ?? 999) - (b.daysLeft ?? 999));
 }
