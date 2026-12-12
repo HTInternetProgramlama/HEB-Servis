@@ -1,6 +1,7 @@
 'use client';
-import { useEffect, useMemo, useState } from 'react';
+import { Suspense, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useApp } from '@/components/store';
 import { Button, Card, Empty, PageHeader, Status } from '@/components/ui';
 import { Icon, type IconName } from '@/components/icons';
@@ -11,12 +12,12 @@ import { detailHref } from '@/lib/routes';
 import { money } from '@/lib/format';
 import type { Job } from '@/lib/types';
 import { AppearanceEditor } from '@/components/appearance';
-import { ChatInput, ChatLog, useChat } from '@/components/chat';
+import { AiConversation } from '@/components/ai-conversation';
 import { previewBranding } from '@/components/brand-theme';
 import { normalizeBranding, type Branding } from '@/lib/branding';
 import { updateSettings } from '@/lib/commands';
 
-type Tool = 'ask' | 'message' | 'explain' | 'technical' | 'theme';
+type Tool = 'ask' | 'message' | 'explain' | 'technical' | 'theme' | 'history';
 interface Status_ { configured: boolean; provider: string | null; model: string | null; usedToday: number; limit: number }
 interface Usage { calls: number; ok: number; input: number; output: number; avg_ms: number; monthTokens?: number; monthLimit?: number }
 
@@ -28,7 +29,13 @@ async function post<T>(path: string, body: unknown): Promise<T> {
 }
 
 export default function AiPage() {
+  return <Suspense><AiWorkspace /></Suspense>;
+}
+
+function AiWorkspace() {
   const { state, actor } = useApp();
+  const router = useRouter();
+  const requestedTool = useSearchParams().get('arac');
   const [status, setStatus] = useState<Status_ | null>(null);
   const [usage, setUsage] = useState<Usage | null>(null);
   const tools = useMemo(() => ([
@@ -37,9 +44,13 @@ export default function AiPage() {
     { id: 'explain', icon: 'receipt', title: 'Teklifi sade anlat', sub: 'Teknik kalemleri müşterinin anlayacağı dille', ok: can(actor, 'estimate.write') },
     { id: 'technical', icon: 'wrench', title: 'Teknik ön değerlendirme', sub: 'Şikâyete göre muayene kontrol listesi', ok: can(actor, 'inspection.write') },
     { id: 'theme', icon: 'palette', title: 'Görünüm asistanı', sub: 'Logo, renk ve temayı tarifle düzenleyin', ok: can(actor, 'settings.write') },
+    { id: 'history', icon: 'clock', title: 'Sohbet geçmişi', sub: 'Kayıtlı konuşmalarınızı açın', ok: can(actor, 'inspection.write') },
   ] as { id: Tool; icon: IconName; title: string; sub: string; ok: boolean }[]).filter(t => t.ok), [actor]);
   const [tool, setTool] = useState<Tool>(tools[0]?.id ?? 'technical');
-  useEffect(() => { const t = new URLSearchParams(location.search).get('arac'); if (t && tools.some(x => x.id === t)) setTool(t as Tool) }, [tools]);
+  useEffect(() => {
+    const selected = tools.find(item => item.id === requestedTool);
+    if (selected) setTool(selected.id);
+  }, [requestedTool, tools]);
   const refresh = () => { fetch('/api/ai/status').then(r => r.ok ? r.json() : null).then(setStatus).catch(() => {}) };
   useEffect(() => {
     refresh();
@@ -62,16 +73,19 @@ export default function AiPage() {
 
     <div className="ai-layout">
       <nav className="ai-tools" aria-label="Asistan araçları">
-        {tools.map(t => <button key={t.id} className={tool === t.id ? 'active' : ''} onClick={() => setTool(t.id)} aria-pressed={tool === t.id}>
+        {tools.map(t => <button key={t.id} className={tool === t.id ? 'active' : ''} onClick={() => {
+          setTool(t.id); router.replace(`/yapay-zeka?arac=${t.id}`, { scroll: false });
+        }} aria-pressed={tool === t.id}>
           <span className="rk-icon"><Icon name={t.icon} size={17} /></span><span><b>{t.title}</b><small>{t.sub}</small></span>
         </button>)}
       </nav>
       <div className="ai-work">
-        {tool === 'ask' && <Ask onDone={refresh} />}
+        {tool === 'ask' && <Ask key={actor.userId} onDone={refresh} />}
         {tool === 'message' && <MessageTool onDone={refresh} />}
         {tool === 'explain' && <Explain onDone={refresh} />}
         {tool === 'technical' && <Technical onDone={refresh} />}
         {tool === 'theme' && <ThemeTool />}
+        {tool === 'history' && <Card title="Sohbet geçmişi" flush><AiConversation key={actor.userId} onSent={refresh} /></Card>}
       </div>
     </div>
     <p className="small muted">Yapay zekâ çıktıları taslaktır; tutar, tarih ve teknik kararlar gönderilmeden önce personel tarafından kontrol edilmelidir. {state.settings.company.name}</p>
@@ -107,22 +121,9 @@ function useRunner<T>(onDone: () => void) {
 }
 
 const examples = ['Bugün hangi işler gecikmede ve neden önemli?', 'Son 30 günde en çok gelir getiren hizmet hangisi?', 'Teknisyenlerin iş yükü dengeli mi?', 'Atölyenin genel durumu hakkında ne düşünüyorsun?'];
-type AskOut = { answer: string; highlights: string[]; actions: string[]; engine: string; ai: boolean; notice?: string };
 function Ask({ onDone }: { onDone: () => void }) {
-  const chat = useChat();
-  const send = (text: string) => void chat.send(text, async history => {
-    const r = await post<AskOut>('ai/assist', { task: 'ask', question: text, history }); onDone();
-    return { text: r.answer, engine: r.ai ? r.engine : 'Özet motoru', ai: r.ai, notice: r.notice, extra: <>
-      {r.highlights.length > 0 && <ul className="ai-points">{r.highlights.map((h, i) => <li key={i}>{h}</li>)}</ul>}
-      {r.actions.length > 0 && <><b className="small">Öneriler</b><ol className="ai-points">{r.actions.map((h, i) => <li key={i}>{h}</li>)}</ol></>}
-    </> };
-  });
-  return <Card title="Atölyeye sor" sub="Sohbet eder gibi sorun; önceki mesajları hatırlar. Cevaplar sistemdeki özet veriye dayanır."
-    actions={chat.msgs.length > 0 && <Button size="sm" onClick={chat.reset}>Yeni sohbet</Button>}>
-    <div className="chat-box">
-      <ChatLog msgs={chat.msgs} busy={chat.busy} empty={<div className="chat-empty"><p>Atölyeyle ilgili ne merak ediyorsunuz? Yorum da isteyebilirsiniz: “sence en büyük sorun ne?”</p><div className="chips">{examples.map(x => <button key={x} className="chip" onClick={() => send(x)} disabled={chat.busy}>{x}</button>)}</div></div>} />
-      <ChatInput id="ask-text" busy={chat.busy} onSend={send} placeholder="Mesajınızı yazın, Enter ile gönderin" />
-    </div>
+  return <Card title="Atölyeye sor" sub="Cevaplar sistemdeki özet verilere dayanır." flush>
+    <AiConversation mode="ask" suggestions={examples} onSent={onDone} />
   </Card>;
 }
 

@@ -1,90 +1,53 @@
 'use client';
-import { useId, useState } from 'react';
-import { inspectionResults, type InspectionResult } from '@/lib/types';
-import { Button, Field, FormError } from './ui';
+import { useEffect, useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { conversationLabels, type EntryDraft, type EntryMode } from '@/lib/ai-conversations';
+import { AiConversation } from './ai-conversation';
+import { Button } from './ui';
+import { Icon } from './icons';
+import styles from './ai-conversation.module.css';
 
-type Draft = { item: string; note: string; result: InspectionResult | null };
-const entryCopy = {
-  inspection: { label: 'Gözleminizi kendi cümlelerinizle yazın', placeholder: 'Ör. Fren yapınca bir ses geliyor, parçanın adını bilmiyorum.', draft: 'Ölçüm / açıklama' },
-  intake: { label: 'Gözleminizi kendi cümlelerinizle yazın', placeholder: 'Ör. Fren yapınca bir ses geliyor, parçanın adını bilmiyorum.', draft: 'Müşteri şikâyeti / talebi' },
-  repair: { label: 'Yaptığınız işlemi kendi cümlelerinizle yazın', placeholder: 'Ör. Ön balataları değiştirdim.', draft: 'Onarım açıklaması' },
-  verify: { label: 'Son kontrolde neyi doğruladığınızı yazın', placeholder: 'Ör. Kontrolde fren sesi tekrarlanmadı.', draft: 'Son kontrol açıklaması' },
+const placeholders: Record<EntryMode, string> = {
+  inspection: 'Ör. Fren yapınca bir ses geliyor.',
+  intake: 'Ör. Araç ilk çalıştığında titriyor.',
+  repair: 'Ör. Ön balataları değiştirdim.',
+  verify: 'Ör. Kontrolde fren sesi tekrarlanmadı.',
 };
 
 export function EntryAssistant({ mode, currentText, onAccept }: {
-  mode: keyof typeof entryCopy;
+  mode: EntryMode;
   currentText: string;
-  onAccept: (draft: Draft) => void;
+  onAccept: (draft: EntryDraft) => void;
 }) {
   const panelId = useId();
   const [open, setOpen] = useState(false);
-  const [text, setText] = useState('');
-  const [draft, setDraft] = useState<Draft | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
   const [applied, setApplied] = useState(false);
-  const copy = entryCopy[mode];
+  const dialog = useRef<HTMLDialogElement>(null);
 
-  function close() {
-    setOpen(false);
-    setDraft(null);
-    setError('');
-  }
-
-  async function suggest() {
-    setBusy(true);
-    setDraft(null);
-    setError('');
-    try {
-      const response = await fetch('/api/ai/assist', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ task: 'entry-draft', mode, text }),
-      });
-      const data = await response.json().catch(() => null);
-      if (!response.ok || typeof data?.item !== 'string' || typeof data?.note !== 'string') {
-        setError(data?.error || 'Taslak alınamadı. Formu elle doldurabilirsiniz.');
-        return;
-      }
-      const result = mode === 'inspection'
-        ? inspectionResults.find(value => value === data.result) ?? 'Takip edilmeli'
-        : null;
-      setDraft({ item: data.item, note: data.note, result });
-    } catch {
-      setError('Taslak alınamadı. Formu elle doldurabilirsiniz.');
-    } finally {
-      setBusy(false);
-    }
-  }
+  useEffect(() => {
+    if (!open || !dialog.current) return;
+    const node = dialog.current;
+    const trigger = document.activeElement;
+    node.showModal();
+    return () => {
+      node.close();
+      if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus();
+    };
+  }, [open]);
 
   return <div>
-    <Button size="sm" icon="chat" aria-expanded={open} aria-controls={panelId} disabled={busy} onClick={() => {
-      if (open) { close(); return; }
-      setText(currentText.slice(0, 800));
-      setApplied(false);
-      setOpen(true);
-    }}>Yapay zekâ ile yaz</Button>
+    <Button size="sm" icon="chat" aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? panelId : undefined}
+      onClick={() => { setApplied(false); setOpen(true); }}>Yapay zekâ ile yaz</Button>
     {applied && <p className="small muted" role="status">Taslak forma eklendi. Alanları düzenleyebilirsiniz.</p>}
-    <div id={panelId} hidden={!open}>
-      {open && <div className="ai-panel">
-        <Field label={copy.label}>
-          <textarea rows={2} maxLength={800} value={text} disabled={busy} placeholder={copy.placeholder}
-            onChange={e => { setText(e.target.value); setDraft(null); setError(''); }} />
-        </Field>
-        <div>
-          <Button size="sm" disabled={busy || text.trim().length < 5} onClick={suggest}>{busy ? 'Taslak hazırlanıyor…' : 'Taslak oluştur'}</Button>
-        </div>
-        <FormError error={error} />
-        {draft && <div className="stack" aria-live="polite">
-          {mode === 'inspection' && <p className="small"><strong>Kontrol maddesi</strong><br />{draft.item}</p>}
-          <p className="small"><strong>{copy.draft}</strong><br />{draft.note}</p>
-          {draft.result && <p className="small"><strong>Önerilen sonuç</strong><br />{draft.result}</p>}
-          <div className="form-actions">
-            <Button size="sm" variant="primary" onClick={() => { onAccept(draft); close(); setApplied(true); }}>Kabul et ve doldur</Button>
-            <Button size="sm" variant="ghost" onClick={close}>Vazgeç</Button>
-          </div>
-        </div>}
-      </div>}
-    </div>
+    {open && createPortal(
+      <dialog id={panelId} ref={dialog} className={styles.drawer} aria-labelledby={panelId + '-title'}
+        onCancel={e => { e.preventDefault(); e.stopPropagation(); setOpen(false); }}>
+        <header className={styles.drawerHead}>
+          <div><h2 id={panelId + '-title'}>Yapay zekâ ile yaz</h2><p>{conversationLabels[mode]} · Sohbet hesabınıza kaydedilir</p></div>
+          <button type="button" className="icon-btn" aria-label="Sohbeti kapat" onClick={() => setOpen(false)}><Icon name="x" /></button>
+        </header>
+        <AiConversation mode={mode} initialText={currentText.slice(0, 800)} placeholder={placeholders[mode]}
+          onAccept={draft => { onAccept(draft); setOpen(false); setApplied(true); }} />
+      </dialog>, document.body)}
   </div>;
 }

@@ -12,6 +12,8 @@ import { isHex, navPages, normalizeBranding, parseThemeRequest, type Branding, t
 import { deliveryInfo, isUrgent } from '../delivery';
 import { allowedRoute, guideContext, siteMap } from '../assistant';
 import { inspectionResults, type Actor } from '../types';
+import { conversationTurnLimit, entryModes, messageLimit, type ConversationMessage, type EntryMode } from '../ai-conversations';
+import { appendConversation, getConversation, requireConversationMode } from './ai-conversations';
 
 const CLAUDE_MODEL = 'claude-opus-5-5';
 /* Bütçe koruması (DeepSeek bakiyesi küçük): kişi başı günlük çağrı, tüm firma için aylık token tavanı.
@@ -427,15 +429,22 @@ const entryDraft = z.object({
   item: z.string().describe('Bulgu için kısa kontrol maddesi, kabul şikâyeti için boş dize.'),
   note: z.string().describe('Kullanıcının tarif ettiği gözlem veya şikâyetin kısa Türkçe metni.'),
   result: z.enum(inspectionResults).nullable().describe('Bulgu için önerilen sonuç, kabul şikâyeti için null.'),
+  reply: z.string().describe('Kullanıcıya Türkçe, kısa sohbet yanıtı veya eksik bilgi için tek net soru.'),
 });
 
 async function draftEntry(actor: Actor, mode: unknown, input: unknown) {
-  if (mode !== 'inspection' && mode !== 'intake' && mode !== 'repair' && mode !== 'verify') return fail(400, 'Geçersiz form türü.');
-  if (!can(actor, mode === 'intake' ? 'job.create' : 'inspection.write')) return fail(403, 'Bu işlem için yetkiniz yok.');
+  const entry = entryModes.find(value => value === mode);
+  if (!entry) return fail(400, 'Geçersiz form türü.');
+  requireConversationMode(actor, entry);
   if (typeof input !== 'string' || input.length > 800 || input.trim().length < 5) return fail(400, 'Gözleminizi 5–800 karakterle yazın.');
-
   const { state } = await readState();
   const names = [...state.customers.map(c => c.name), ...state.users.map(u => u.name)];
+  const response = await suggestEntry(actor, entry, maskPersonal(input.trim(), names), names, []);
+  if (!response.draft) return fail(422, response.text);
+  return response.draft;
+}
+
+async function suggestEntry(actor: Actor, mode: EntryMode, text: string, names: string[], history: ConversationMessage[]): Promise<Omit<ConversationMessage, 'role'>> {
   const workNote = mode === 'repair' || mode === 'verify';
   const workLabel = mode === 'repair' ? 'Onarım açıklaması' : 'Son kontrol açıklaması';
   const prompt = workNote
@@ -451,15 +460,51 @@ Araç kabul şikâyetinde sonuç null olmalı.
 Parça belirsizse adı yerine bilinen sistemi veya belirtiyi kullan. Örneğin "frenden ses geliyor, parça adını bilmiyorum" girdisinde
 kontrol maddesi "Fren sistemi – ses kontrolü", açıklama "Frenleme sırasında ses geldiği bildirildi." olabilir.
 Metin araçla ilgili anlamlı bir gözlem içermiyorsa iki alanı da boş bırak. Kişisel bilgileri veya maskeleme ibarelerini yazma.`;
-  const result = await callModel(actor, 'entry-draft', prompt,
-    JSON.stringify({ form: workNote ? workLabel : mode === 'inspection' ? 'Kontrol bulgusu' : 'Araç kabul şikâyeti', observation: maskPersonal(input.trim(), names) }),
-    entryDraft, 350);
+  const lastDraft = history.findLast(message => message.draft)?.draft;
+  const result = await callModel(actor, 'entry-draft', `${prompt}
+Bu çok turlu bir yazım sohbetidir. Son mesaja cevap ver. Son mesaj, önceki taslağın dilini veya kapsamını değiştirmek istiyorsa yalnız mevcut kullanıcı bilgileriyle taslağı düzenle.
+Asistanın önceki ifadeleri yeni bir tespit sayılmaz. Kullanıcı yalnız soru soruyorsa ve yeni taslak gerekmiyorsa note boş olsun. Bilgi eksikse reply içinde kısa bir soru sor.`,
+    JSON.stringify({ form: workNote ? workLabel : mode === 'inspection' ? 'Kontrol bulgusu' : 'Araç kabul şikâyeti',
+      conversation: history.slice(-8).map(message => ({ role: message.role, text: message.text })), previousDraft: lastDraft, message: text }),
+    entryDraft, 500);
 
-  if (!result.ok) return fail(503, `${result.notice.split(';')[0]}. Formu elle doldurabilirsiniz.`);
+  if (!result.ok) return { text: `${result.notice.split(';')[0]}. Formu elle doldurabilirsiniz.` };
   const item = maskPersonal(result.data.item, names).trim().slice(0, 120);
   const note = maskPersonal(result.data.note, names).trim().slice(0, workNote ? 300 : mode === 'inspection' ? 600 : 800);
-  if (note.length < 5 || (mode === 'inspection' && item.length < 3)) return fail(422, workNote ? 'Taslak için yaptığınız işlemi veya kontrolü biraz daha ayrıntılı yazın.' : 'Taslak için gözlemi biraz daha ayrıntılı yazın.');
-  return { item: mode === 'inspection' ? item : '', note, result: mode === 'inspection' ? result.data.result ?? 'Takip edilmeli' : null };
+  const draft = note.length >= 5 && (mode !== 'inspection' || item.length >= 3)
+    ? { item: mode === 'inspection' ? item : '', note, result: mode === 'inspection' ? result.data.result ?? 'Takip edilmeli' as const : null }
+    : undefined;
+  const reply = maskPersonal(result.data.reply, names).trim().slice(0, 650);
+  return { text: reply || (draft ? 'Taslak hazır.' : 'Biraz daha ayrıntı verir misiniz?'), draft };
+}
+
+export async function conversationTurn(actor: Actor, body: Record<string, unknown>) {
+  const mode = requireConversationMode(actor, body.mode);
+  const limit = messageLimit(mode);
+  if (typeof body.text !== 'string' || body.text.trim().length < 2 || body.text.length > limit) return fail(400, `Mesaj 2–${limit} karakter olmalı.`);
+  const previous = body.sessionId == null ? null : await getConversation(actor, body.sessionId);
+  if (previous && previous.mode !== mode) return fail(400, 'Sohbet bu araçla eşleşmiyor.');
+  const history = previous?.messages ?? [];
+  if (history.length >= conversationTurnLimit * 2) return fail(409, 'Bu oturum doldu. Yeni bir sohbet açabilirsiniz.');
+  const { state } = await readState();
+  const names = [...state.customers.map(c => c.name), ...state.users.map(u => u.name)];
+  const text = maskPersonal(body.text.trim(), names).slice(0, limit);
+  const masked = (value: string) => maskPersonal(value, names);
+  const prior = history.slice(-8).map(({ role, text }) => ({ role, text }));
+  if (mode === 'ask') {
+    const out = await ask(actor, text, prior);
+    const session = await appendConversation(actor, mode, previous, text, {
+      text: masked(out.answer), details: [...out.highlights, ...out.actions].slice(0, 12).map(line => masked(line).slice(0, 500)),
+    });
+    return { session };
+  }
+  if (mode === 'guide') {
+    const out = await guide(actor, text, prior);
+    const session = await appendConversation(actor, mode, previous, text, { text: masked(out.answer) });
+    return { session, action: out.action, engine: out.engine, ai: out.ai, notice: out.notice };
+  }
+  const reply = await suggestEntry(actor, mode, text, names, history);
+  return { session: await appendConversation(actor, mode, previous, text, reply) };
 }
 
 export async function assist(actor: Actor, body: Record<string, unknown>) {

@@ -9,6 +9,7 @@ import { useStore } from './store';
 import { Icon } from './icons';
 import { intentsFor, matchIntent, type Action, type Reply } from '@/lib/assistant';
 import type { Actor, State } from '@/lib/types';
+import { sendConversationMessage } from './ai-conversation';
 
 type Mode = 'local' | 'deepseek';
 interface Msg { id: number; from: 'user' | 'bot'; text: string; lines?: string[]; actions?: Action[]; engine?: string; notice?: string }
@@ -18,7 +19,7 @@ let seq = 0;
 export function AssistantWidget() {
   const { state, actor } = useStore();
   if (!state || !actor) return null;
-  return <Widget state={state} actor={actor} />;
+  return <Widget key={actor.userId} state={state} actor={actor} />;
 }
 
 function Widget({ state, actor }: { state: State; actor: Actor }) {
@@ -32,6 +33,7 @@ function Widget({ state, actor }: { state: State; actor: Actor }) {
   const list = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const fab = useRef<HTMLButtonElement>(null);
+  const sessionId = useRef<string | undefined>(undefined);
   const chips = intentsFor(actor).slice(0, actor.role === 'customer' ? 5 : 7);
 
   useEffect(() => { try { if (localStorage.getItem(MODE_KEY) === 'deepseek') setMode('deepseek') } catch { /* gizli sekme */ } }, []);
@@ -69,6 +71,12 @@ function Widget({ state, actor }: { state: State; actor: Actor }) {
     }
     setBusy(true);
     try {
+      if (actor.role !== 'customer') {
+        const d = await sendConversationMessage('guide', q, sessionId.current);
+        sessionId.current = d.session.id;
+        push({ from: 'bot', text: d.session.messages.at(-1)!.text, actions: d.action ? [d.action] : undefined, engine: d.ai ? d.engine : 'Hazır cevap', notice: d.notice });
+        return;
+      }
       const r = await fetch('/api/ai/assist', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ task: 'guide', text: q, history: msgs.filter(m => m.text).slice(-6).map(m => ({ role: m.from === 'user' ? 'user' : 'assistant', text: [m.text, ...(m.lines ?? [])].join(' ') })) }) });
       const d = await r.json(); if (!r.ok) throw new Error(d.error || 'İstek tamamlanamadı.');
       push({ from: 'bot', text: d.answer, actions: d.action ? [d.action] : undefined, engine: d.ai ? d.engine : 'Hazır cevap', notice: d.notice });
@@ -94,6 +102,9 @@ function Widget({ state, actor }: { state: State; actor: Actor }) {
           </select>
         </label>
       </header>
+      {actor.role !== 'customer' && <div className="asst-quick"><button type="button" onClick={() => {
+        router.push('/yapay-zeka?arac=history'); setOpen(false);
+      }}>Sohbet geçmişi</button></div>}
       <p className="asst-hint">{mode === 'local' ? 'Kayıtlarınızdan anında, ücretsiz cevap.' : 'Hazır cevabı olmayan sorular DeepSeek ile yanıtlanır; sohbet edebilirsiniz.'}</p>
       <div className="asst-list" ref={list} aria-live="polite">
         {msgs.map(m => <article key={m.id} className={'asst-row ' + m.from}>
