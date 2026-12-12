@@ -1,16 +1,14 @@
 'use client';
-import { useEffect, useId, useRef, useState } from 'react';
-import {
-  conversationTurnLimit, messageLimit, type Conversation, type EntryDraft, type EntryMode,
-} from '@/lib/ai-conversations';
-import { sendConversationMessage } from './ai-conversation';
-import { Button, FormError } from './ui';
+import { useId, useRef, useState } from 'react';
+import { messageLimit, type Conversation, type EntryDraft, type EntryMode } from '@/lib/ai-conversations';
+import { AiConversation, openConversationHistory } from './ai-conversation';
+import { Button } from './ui';
 import styles from './ai-conversation.module.css';
 
 const placeholders: Record<EntryMode, string> = {
-  inspection: 'Ör. Ölçüm sonucunu kısa bir bulgu olarak yaz.',
-  intake: 'Ör. Araç ilk çalıştığında titriyor. Bunu müşteri şikâyeti olarak yaz.',
-  repair: 'Ör. Ön balataları değiştirdim. Bunu onarım notu olarak yaz.',
+  inspection: 'Ör. Akü testi normal çıktı, ölçüm 12,6 V.',
+  intake: 'Ör. Araç ilk çalıştığında titriyor.',
+  repair: 'Ör. Ön fren balatalarını değiştirdim.',
   verify: 'Ör. Fren sesi son kontrolde tekrarlanmadı.',
 };
 
@@ -20,88 +18,43 @@ export function EntryAssistant({ mode, currentText, onAccept }: {
   onAccept: (draft: EntryDraft) => void;
 }) {
   const panelId = useId();
-  const trigger = useRef<HTMLButtonElement>(null);
-  const input = useRef<HTMLTextAreaElement>(null);
-  const sending = useRef(false);
+  const panel = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
+  const [initialText, setInitialText] = useState<string | null>(null);
+  const [restored, setRestored] = useState<{ session: Conversation; version: number }>();
   const [applied, setApplied] = useState(false);
-  const [text, setText] = useState('');
-  const [session, setSession] = useState<Conversation | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const reply = session?.messages.at(-1);
-  const draft = reply?.draft;
-  const atLimit = (session?.messages.length ?? 0) >= conversationTurnLimit * 2;
 
-  useEffect(() => {
-    if (open) input.current?.focus();
-  }, [open]);
-
-  function close() {
-    setOpen(false);
-    trigger.current?.focus();
+  function focusComposer() {
+    requestAnimationFrame(() => panel.current?.querySelector('textarea')?.focus());
   }
 
-  async function send() {
-    const message = text.trim();
-    if (message.length < 2 || sending.current || atLimit) return;
-    sending.current = true;
-    setBusy(true);
-    setError('');
-    try {
-      const result = await sendConversationMessage(mode, message, session?.id);
-      setSession(result.session);
-      setText('');
-    } catch (error) {
-      setError(error instanceof Error ? error.message : 'Mesaj gönderilemedi. Tekrar deneyin.');
-    } finally {
-      sending.current = false;
-      setBusy(false);
-    }
+  function toggle() {
+    if (open) { setOpen(false); return; }
+    if (initialText === null) setInitialText(currentText.slice(0, messageLimit(mode)));
+    setOpen(true);
+    focusComposer();
   }
 
   return <div>
-    <button ref={trigger} type="button" className="btn default sm" aria-expanded={open} aria-controls={open ? panelId : undefined}
-      onClick={() => {
-        if (open) { close(); return; }
-        if (!session && !text) setText(currentText.slice(0, messageLimit(mode)));
-        setApplied(false);
-        setOpen(true);
-      }}>
+    <Button size="sm" icon="chat" aria-expanded={open} aria-controls={initialText !== null ? panelId : undefined} onClick={toggle}>
       {open ? 'Yazım yardımını kapat' : 'Yapay zekâ ile yaz'}
-    </button>
-    {applied && <p className="small muted" role="status">Taslak forma eklendi.</p>}
-    {open && <div id={panelId} className={styles.inlineEntry}>
-      <label className="field-label" htmlFor={panelId + '-message'}>Yapay zekâya ne yazmasını istediğinizi anlatın</label>
-      <div className={styles.composer}>
-        <textarea ref={input} id={panelId + '-message'} rows={2} placeholder={session ? 'Ör. Daha kısa yaz.' : placeholders[mode]}
-          value={text} maxLength={messageLimit(mode)} readOnly={busy || atLimit} onChange={event => setText(event.target.value)}
-          onKeyDown={event => {
-            if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
-              event.preventDefault();
-              void send();
-            }
-          }} />
-        <Button size="sm" variant="primary" onClick={() => void send()} disabled={busy || atLimit || text.trim().length < 2}>Gönder</Button>
-      </div>
-      <FormError error={error} />
-      {busy && <small role="status">Taslak hazırlanıyor…</small>}
-      {reply && <div className={styles.inlineReply} aria-live="polite">
-        <p>{reply.text}</p>
-        {draft && <div className={styles.draft}>
-          {draft.item && <strong>{draft.item}</strong>}
-          <p>{draft.note}</p>
-          {draft.result && <small>Önerilen sonuç · {draft.result}</small>}
-          <div><Button size="sm" variant="primary" disabled={busy} onClick={() => {
-            onAccept(draft);
-            setSession(null);
-            setText('');
-            setApplied(true);
-            close();
-          }}>Metin alanına ekle</Button></div>
-        </div>}
-      </div>}
-      {atLimit && <Button size="sm" onClick={() => { setSession(null); setError(''); input.current?.focus(); }}>Yeni sohbet</Button>}
+    </Button>
+    {initialText !== null && <div id={panelId} ref={panel} className={styles.inlineEntry} hidden={!open}>
+      <AiConversation key={restored?.version ?? 0} layout="inline" mode={mode}
+        placeholder={placeholders[mode]} initialText={restored ? '' : initialText} initialSession={restored?.session}
+        onOpenHistory={() => openConversationHistory({
+          mode,
+          onResume: session => {
+            if (session.mode !== mode || !panel.current?.isConnected) return;
+            setRestored(previous => ({ session, version: (previous?.version ?? 0) + 1 }));
+            setApplied(false);
+            setOpen(true);
+            focusComposer();
+          },
+        })}
+        onSent={() => setApplied(false)}
+        onAccept={draft => { onAccept(draft); setApplied(true); }} />
     </div>}
+    {applied && <p className="small muted" role="status">Taslak forma eklendi. Sohbeti sürdürebilir veya formu kaydedebilirsiniz.</p>}
   </div>;
 }

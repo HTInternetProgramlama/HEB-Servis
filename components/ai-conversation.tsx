@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useId, useRef, useState } from 'react';
 import {
-  conversationLabels, conversationTurnLimit, messageLimit,
+  conversationLabels, conversationTurnLimit, messageLimit, type EntryMode,
   type Conversation, type ConversationMode, type ConversationSummary, type EntryDraft,
 } from '@/lib/ai-conversations';
 import { fmtDateTime } from '@/lib/format';
@@ -9,6 +9,15 @@ import { Button, FormError } from './ui';
 import styles from './ai-conversation.module.css';
 
 const endpoint = '/api/ai/conversations';
+
+export const conversationHistoryEvent = 'heb:conversation-history';
+export interface ConversationHistoryRequest {
+  mode?: EntryMode;
+  onResume?: (session: Conversation) => void;
+}
+export function openConversationHistory(request: ConversationHistoryRequest) {
+  window.dispatchEvent(new CustomEvent(conversationHistoryEvent, { detail: request }));
+}
 type HistoryPage = { sessions: ConversationSummary[]; nextOffset: number | null };
 async function request<T>(query = '', init?: RequestInit): Promise<T> {
   const response = await fetch(endpoint + query, init);
@@ -24,9 +33,17 @@ export function sendConversationMessage(mode: ConversationMode, text: string, se
   });
 }
 
-export function AiConversation({ mode, initialText = '', placeholder = 'Mesajınızı yazın', suggestions, onAccept, onSent }: {
+export function AiConversation({
+  mode, initialText = '', initialSession, placeholder = 'Mesajınızı yazın', suggestions,
+  layout = 'page', historyMode, onOpenHistory, onResume, onAccept, onSent,
+}: {
   mode?: ConversationMode;
   initialText?: string;
+  initialSession?: Conversation;
+  layout?: 'page' | 'inline' | 'help';
+  historyMode?: EntryMode;
+  onOpenHistory?: () => void;
+  onResume?: (session: Conversation) => void;
   placeholder?: string;
   suggestions?: string[];
   onAccept?: (draft: EntryDraft) => void;
@@ -37,7 +54,7 @@ export function AiConversation({ mode, initialText = '', placeholder = 'Mesajın
   const [nextOffset, setNextOffset] = useState<number | null>(null);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState('');
-  const [session, setSession] = useState<Conversation | null>(null);
+  const [session, setSession] = useState<Conversation | null>(initialSession ?? null);
   const [composeMode, setComposeMode] = useState(mode);
   const [text, setText] = useState(initialText);
   const [pending, setPending] = useState('');
@@ -48,9 +65,15 @@ export function AiConversation({ mode, initialText = '', placeholder = 'Mesajın
   const activeMode = session?.mode ?? composeMode;
   const atLimit = (session?.messages.length ?? 0) >= conversationTurnLimit * 2;
   const log = useRef<HTMLDivElement>(null);
-  const historyQuery = mode ? `mode=${mode}&` : '';
+  const scrollToStart = useRef(false);
+  const sending = useRef(false);
+  const historyFilter = historyMode ?? mode;
+  const historyQuery = historyFilter ? `mode=${historyFilter}&` : '';
+  const inline = layout === 'inline';
+  const latestDraft = session?.messages.findLast(message => message.draft)?.draft;
 
   useEffect(() => {
+    if (inline) return;
     const controller = new AbortController();
     setHistoryLoading(true);
     setHistoryError('');
@@ -63,11 +86,12 @@ export function AiConversation({ mode, initialText = '', placeholder = 'Mesajın
       .catch(e => { if (!controller.signal.aborted) setHistoryError(e.message); })
       .finally(() => { if (!controller.signal.aborted) setHistoryLoading(false); });
     return () => controller.abort();
-  }, [historyQuery, reload]);
+  }, [historyQuery, inline, reload]);
 
   useEffect(() => {
     const node = log.current;
-    if (node) node.scrollTop = node.scrollHeight;
+    if (node) node.scrollTop = scrollToStart.current ? 0 : node.scrollHeight;
+    scrollToStart.current = false;
   }, [session, pending]);
 
   async function openSession(id: string) {
@@ -75,6 +99,7 @@ export function AiConversation({ mode, initialText = '', placeholder = 'Mesajın
     setError('');
     try {
       const selected = await request<Conversation>(`?id=${id}`);
+      scrollToStart.current = layout === 'help';
       setSession(selected);
       setText('');
     } catch (e) { setError(e instanceof Error ? e.message : 'Sohbet açılamadı.'); }
@@ -95,7 +120,8 @@ export function AiConversation({ mode, initialText = '', placeholder = 'Mesajın
 
   async function send(value = text) {
     const message = value.trim();
-    if (!activeMode || message.length < 2 || busy || atLimit) return;
+    if (!activeMode || message.length < 2 || busy || atLimit || sending.current) return;
+    sending.current = true;
     setPending(message);
     setError('');
     try {
@@ -105,7 +131,7 @@ export function AiConversation({ mode, initialText = '', placeholder = 'Mesajın
       setReload(value => value + 1);
       onSent?.();
     } catch (e) { setError(e instanceof Error ? e.message : 'Mesaj gönderilemedi.'); }
-    finally { setPending(''); }
+    finally { sending.current = false; setPending(''); }
   }
 
   function newSession() {
@@ -115,8 +141,8 @@ export function AiConversation({ mode, initialText = '', placeholder = 'Mesajın
     setError('');
   }
 
-  return <div className={styles.workspace}>
-    <aside className={styles.history} aria-label="Sohbet geçmişi">
+  return <div className={`${styles.workspace} ${inline ? styles.inlineWorkspace : layout === 'help' ? styles.helpWorkspace : ''}`}>
+    {!inline && <aside className={styles.history} aria-label="Sohbet geçmişi">
       <div className={styles.historyHead}>
         <strong>Sohbet geçmişi</strong>
         {activeMode && <Button size="sm" icon="plus" disabled={busy} onClick={newSession}>Yeni sohbet</Button>}
@@ -130,11 +156,21 @@ export function AiConversation({ mode, initialText = '', placeholder = 'Mesajın
         </button></li>)}
       </ul>
       {nextOffset !== null && <Button size="sm" disabled={historyLoading} onClick={loadMore}>Daha eski sohbetler</Button>}
-    </aside>
+    </aside>}
     <div className={styles.conversation}>
+      {inline && <div className={styles.inlineToolbar}>
+        <strong>{mode ? conversationLabels[mode] : 'Yapay zekâ ile yaz'}</strong>
+        <div>
+          {session && <Button size="sm" variant="ghost" icon="plus" disabled={busy} onClick={newSession}>Yeni sohbet</Button>}
+          <Button size="sm" variant="ghost" icon="clock" disabled={busy} onClick={onOpenHistory}>Geçmiş oturumlar</Button>
+        </div>
+      </div>}
+      {onResume && session && session.mode === historyMode && <div className={styles.resume}>
+        <Button size="sm" icon="arrow" disabled={busy} onClick={() => onResume(session)}>Bu oturumu formda sürdür</Button>
+      </div>}
       <div className={styles.log} ref={log} role="log" aria-label="Sohbet mesajları">
         {!session && !pending && <div>
-          <p className="small muted">{activeMode ? 'Bir mesaj yazın veya önceki bir sohbeti açın.' : 'Okumak veya sürdürmek için bir sohbet seçin.'}</p>
+          <p className="small muted">{inline ? 'Notlarınızı yazın. Asistan, verdiğiniz bilgilerle forma ekleyebileceğiniz bir taslak hazırlar.' : activeMode ? 'Bir mesaj yazın veya önceki bir sohbeti açın.' : 'Okumak veya sürdürmek için bir oturum seçin.'}</p>
           {suggestions && <div className="chips">{suggestions.map(value => <button key={value} type="button" className="chip" onClick={() => { setText(value); void send(value); }} disabled={busy}>{value}</button>)}</div>}
         </div>}
         {session?.messages.map((message, index) => <article key={index} className={message.role === 'user' ? styles.user : styles.assistant}>
@@ -145,7 +181,6 @@ export function AiConversation({ mode, initialText = '', placeholder = 'Mesajın
             {message.draft.item && <strong>{message.draft.item}</strong>}
             <p>{message.draft.note}</p>
             {message.draft.result && <small>Önerilen sonuç · {message.draft.result}</small>}
-            {onAccept && <div><Button size="sm" variant="primary" disabled={busy} onClick={() => onAccept(message.draft!)}>Kabul et ve doldur</Button></div>}
           </div>}
         </article>)}
         {pending && <><article className={styles.user}><strong>Siz</strong><p>{pending}</p></article><p className="small muted">Yanıt hazırlanıyor…</p></>}
@@ -153,12 +188,16 @@ export function AiConversation({ mode, initialText = '', placeholder = 'Mesajın
       <FormError error={error} />
       {activeMode && (atLimit
         ? <p className="small muted">Bu oturum doldu. Yeni bir sohbet açarak devam edebilirsiniz.</p>
-        : <form className={styles.composer} onSubmit={e => { e.preventDefault(); e.stopPropagation(); void send(); }}>
-          <textarea id={inputId} aria-label="Mesaj" rows={2} placeholder={placeholder} value={text} maxLength={messageLimit(activeMode)}
-            onChange={e => setText(e.target.value)} disabled={busy}
+        : <div className={styles.composer}>
+          <textarea id={inputId} aria-label={inline ? 'Yapay zekâya mesaj' : 'Mesaj'} rows={2} placeholder={session && inline ? 'Ör. Daha kısa yaz.' : placeholder} value={text} maxLength={messageLimit(activeMode)}
+            onChange={e => setText(e.target.value)} readOnly={busy}
             onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); } }} />
-          <Button type="submit" variant="primary" disabled={busy || text.trim().length < 2}>Gönder</Button>
-        </form>)}
+          <Button size="sm" variant="primary" onClick={() => void send()} disabled={busy || text.trim().length < 2}>Gönder</Button>
+        </div>)}
+      {onAccept && latestDraft && <div className={styles.applyDraft}>
+        <small className="muted">Son taslağı forma aktar</small>
+        <Button size="sm" variant="primary" icon="check" disabled={busy} onClick={() => onAccept(latestDraft)}>Formu doldur</Button>
+      </div>}
     </div>
   </div>;
 }

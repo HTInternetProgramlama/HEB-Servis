@@ -9,7 +9,8 @@ import { useStore } from './store';
 import { Icon } from './icons';
 import { intentsFor, matchIntent, type Action, type Reply } from '@/lib/assistant';
 import type { Actor, State } from '@/lib/types';
-import { sendConversationMessage } from './ai-conversation';
+import { AiConversation, conversationHistoryEvent, sendConversationMessage, type ConversationHistoryRequest } from './ai-conversation';
+import { Modal } from './ui';
 
 type Mode = 'local' | 'deepseek';
 interface Msg { id: number; from: 'user' | 'bot'; text: string; lines?: string[]; actions?: Action[]; engine?: string; notice?: string }
@@ -25,6 +26,8 @@ export function AssistantWidget() {
 function Widget({ state, actor }: { state: State; actor: Actor }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [history, setHistory] = useState<ConversationHistoryRequest | null>(null);
+  const historyTrigger = useRef<HTMLElement | null>(null);
   const [mode, setMode] = useState<Mode>('local');
   const [ai, setAi] = useState<boolean | null>(null);
   const [text, setText] = useState('');
@@ -35,6 +38,26 @@ function Widget({ state, actor }: { state: State; actor: Actor }) {
   const fab = useRef<HTMLButtonElement>(null);
   const sessionId = useRef<string | undefined>(undefined);
   const chips = intentsFor(actor).slice(0, actor.role === 'customer' ? 5 : 7);
+
+  useEffect(() => {
+    if (actor.role === 'customer') return;
+    function show(event: Event) {
+      const request = (event as CustomEvent<ConversationHistoryRequest>).detail;
+      historyTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      setOpen(false);
+      setHistory(request);
+    }
+    window.addEventListener(conversationHistoryEvent, show);
+    return () => window.removeEventListener(conversationHistoryEvent, show);
+  }, [actor.role]);
+
+  function closeHistory() {
+    setHistory(null);
+    requestAnimationFrame(() => {
+      const trigger = historyTrigger.current;
+      (trigger?.isConnected ? trigger : fab.current)?.focus();
+    });
+  }
 
   useEffect(() => { try { if (localStorage.getItem(MODE_KEY) === 'deepseek') setMode('deepseek') } catch { /* gizli sekme */ } }, []);
   useEffect(() => { if (open && ai === null) fetch('/api/ai/available').then(r => r.ok ? r.json() : null).then(d => setAi(!!d?.configured)).catch(() => setAi(false)) }, [open, ai]);
@@ -103,8 +126,10 @@ function Widget({ state, actor }: { state: State; actor: Actor }) {
         </label>
       </header>
       {actor.role !== 'customer' && <div className="asst-quick"><button type="button" onClick={() => {
-        router.push('/yapay-zeka?arac=history'); setOpen(false);
-      }}>Sohbet geçmişi</button></div>}
+        historyTrigger.current = fab.current;
+        setOpen(false);
+        setHistory({});
+      }}>Geçmiş oturumlar</button></div>}
       <p className="asst-hint">{mode === 'local' ? 'Kayıtlarınızdan anında, ücretsiz cevap.' : 'Hazır cevabı olmayan sorular DeepSeek ile yanıtlanır; sohbet edebilirsiniz.'}</p>
       <div className="asst-list" ref={list} aria-live="polite">
         {msgs.map(m => <article key={m.id} className={'asst-row ' + m.from}>
@@ -126,5 +151,13 @@ function Widget({ state, actor }: { state: State; actor: Actor }) {
         <button type="submit" className="btn primary sm" disabled={busy || text.trim().length < 2}>Gönder</button>
       </form>
     </section>}
+    {history && <Modal open title="Yardım masası" sub="Geçmiş oturumlar" width={640} onClose={closeHistory}>
+      <AiConversation layout="help" historyMode={history.mode}
+        onResume={history.onResume && (session => {
+          const resume = history.onResume;
+          setHistory(null);
+          resume?.(session);
+        })} />
+    </Modal>}
   </>;
 }
