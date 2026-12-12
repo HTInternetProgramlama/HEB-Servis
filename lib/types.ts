@@ -88,6 +88,16 @@ export interface Intake {
 
 export const inspectionResults = ['Uygun', 'Takip edilmeli', 'Acil'] as const;
 export type InspectionResult = typeof inspectionResults[number];
+// Eski ön değerlendirme satırlarında result alanı muayene sonucunu değil, öneri önceliğini taşır.
+export function inspectionPending(inspection: Pick<Inspection, 'source'>) {
+  return inspection.source === 'Ön değerlendirme';
+}
+export function inspectionIssue(inspection: Inspection) {
+  return !inspectionPending(inspection) && inspection.result !== 'Uygun';
+}
+export function inspectionShared(inspection: Inspection) {
+  return !inspectionPending(inspection) && inspection.customerVisible;
+}
 export type InspectionRepairStep = 'repair' | 'verify';
 interface InspectionRepairEntry { note: string; at: string; by: string }
 export interface RepairPartInput { itemId: string; quantity: number }
@@ -95,6 +105,7 @@ interface RepairPart extends RepairPartInput { code: string; name: string; unit:
 export interface Inspection {
   id: string; item: string; result: InspectionResult; note: string; customerVisible: boolean;
   photoPath?: string;
+  actionNote?: string;
   repair?: InspectionRepairEntry & { verification?: InspectionRepairEntry; parts?: RepairPart[] };
   source: 'Teknisyen' | 'Ön değerlendirme'; at: string; by: string;
 }

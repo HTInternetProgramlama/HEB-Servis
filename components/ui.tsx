@@ -9,7 +9,7 @@ const tones: Record<string, string> = {
   'Kabul edildi': 'slate', 'İnceleniyor': 'slate', 'Onay bekliyor': 'amber', 'İşlemde': 'slate', 'Parça bekliyor': 'amber',
   'Son kontrol': 'slate', 'Teslime hazır': 'green', 'Teslim edildi': 'muted',
   'Taslak': 'slate', 'Gönderildi': 'amber', 'Onaylandı': 'green', 'Reddedildi': 'red', 'Geçersiz': 'muted',
-  'Uygun': 'green', 'Takip edilmeli': 'amber', 'Acil': 'red',
+  'Kontrol bekliyor': 'amber', 'Rutin kontrol': 'slate', 'Öncelikli kontrol': 'amber', 'Acil kontrol önerisi': 'red', 'Uygun': 'green', 'Takip edilmeli': 'amber', 'Acil': 'red',
 };
 export function Status({ value, tone }: { value: string; tone?: string }) {
   return <span className={'status ' + (tone ?? tones[value] ?? 'slate')}><i />{value}</span>;

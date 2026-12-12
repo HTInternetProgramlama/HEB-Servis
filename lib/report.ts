@@ -1,6 +1,6 @@
 import { amountDue, approvedEstimate, estimateTotals, serviceName, technicians } from './rules';
 import { addDays, daysBetween, isoDay } from './format';
-import type { PaymentMethod, State } from './types';
+import { inspectionIssue, inspectionPending, type PaymentMethod, type State } from './types';
 
 /* Rapor ölçümleri. Atölye yazılımlarındaki "gün sonu", "teknisyen özeti" ve "satış özeti"
    raporlarının karşılığı: araç sayısı, ortalama iş emri tutarı, parça/işçilik ayrımı,
@@ -66,7 +66,7 @@ export function buildReport(state: State, from: string, to: string) {
     const labor = js.reduce((s, j) => { const e = approvedEstimate(j); return s + (e ? estimateTotals(e).labor : 0) }, 0);
     const open = state.jobs.filter(j => j.technicianId === t.id && !['Teslim edildi', 'İptal'].includes(j.status)).length;
     const onTime = js.filter(j => new Date(j.deliveredAt!).getTime() <= new Date(j.promisedAt).getTime() + 30 * 60000).length;
-    const findings = state.jobs.filter(j => j.technicianId === t.id).flatMap(j => j.inspections).filter(i => cur.inRange(i.at)).length;
+    const findings = state.jobs.filter(j => j.technicianId === t.id).flatMap(j => j.inspections).filter(i => !inspectionPending(i) && cur.inRange(i.at)).length;
     return { name: t.name, count: js.length, labor, revenue: js.reduce((s, j) => s + amountDue(j), 0), avg: h.length ? h.reduce((a, b) => a + b, 0) / h.length : 0, onTime: js.length ? onTime / js.length : 0, open, findings };
   }).sort((a, b) => b.revenue - a.revenue);
   const brandMap = new Map<string, number>();
@@ -76,9 +76,9 @@ export function buildReport(state: State, from: string, to: string) {
   for (const j of [...state.jobs].sort((a, b) => a.createdAt.localeCompare(b.createdAt))) if (!firstJob.has(j.customerId)) firstJob.set(j.customerId, j.createdAt);
   const custs = [...new Set(cur.opened.map(j => j.customerId))];
   const newCustomers = custs.filter(c => cur.inRange(firstJob.get(c))).length;
-  const findings = state.jobs.flatMap(j => j.inspections).filter(i => cur.inRange(i.at));
+  const findings = state.jobs.flatMap(j => j.inspections).filter(i => !inspectionPending(i) && cur.inRange(i.at));
   const health = (['Uygun', 'Takip edilmeli', 'Acil'] as const).map(r => ({ label: r, value: findings.filter(i => i.result === r).length }));
-  const topFindings = [...findings.filter(i => i.result !== 'Uygun').reduce((m, i) => m.set(i.item, (m.get(i.item) ?? 0) + 1), new Map<string, number>())]
+  const topFindings = [...findings.filter(inspectionIssue).reduce((m, i) => m.set(i.item, (m.get(i.item) ?? 0) + 1), new Map<string, number>())]
     .map(([label, value]) => ({ label, value })).sort((a, b) => b.value - a.value).slice(0, 6);
   const topJobs = cur.delivered.map(j => ({ j, total: amountDue(j) })).sort((a, b) => b.total - a.total).slice(0, 5);
   const openBalance = state.jobs.filter(j => j.status !== 'İptal').reduce((s, j) => s + Math.max(0, amountDue(j) - j.payments.reduce((t, p) => t + p.amount, 0)), 0);

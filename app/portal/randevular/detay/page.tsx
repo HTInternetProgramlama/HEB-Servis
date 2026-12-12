@@ -9,7 +9,7 @@ import { InspectionPhoto } from '@/components/inspection-photo';
 import { amountDue, amountPaid, balance, estimateTotals, lineTotals, portalView, serviceName } from '@/lib/rules';
 import { fmtDate, fmtDateTime, fmtTime, km, money, qtyText } from '@/lib/format';
 import { detailHref } from '@/lib/routes';
-import type { AppointmentStatus, Estimate } from '@/lib/types';
+import { inspectionShared, type AppointmentStatus, type Estimate } from '@/lib/types';
 import styles from '@/components/portal-appointment-detail.module.css';
 
 const descriptions: Record<AppointmentStatus, string> = {
@@ -58,7 +58,7 @@ function AppointmentDetail() {
   if (!appointment) return <EmptyRecord />;
   const vehicle = view.vehicles.find(v => v.id === appointment.vehicleId && v.customerId === actor.customerId);
   const job = view.jobs.find(j => j.appointmentId === appointment.id && j.customerId === actor.customerId && j.vehicleId === appointment.vehicleId);
-  const inspections = job?.inspections.filter(i => i.customerVisible) ?? [];
+  const inspections = job?.inspections.filter(inspectionShared) ?? [];
   const estimates = (job?.estimates ?? []).filter(e => e.status !== 'Taslak').slice().sort((a, b) => b.version - a.version);
   const pending = estimates.some(e => e.status === 'Gönderildi');
   const starts = new Date(`${appointment.date}T${appointment.time}:00+03:00`);
@@ -83,7 +83,7 @@ function AppointmentDetail() {
       <div className={styles.serviceDates}><div><Icon name="clock" size={21} /><span>Servise kabul<strong>{fmtDateTime(job.intake.at)}</strong></span></div><div><Icon name="calendar" size={21} /><span>Tahmini teslim<strong>{fmtDateTime(job.promisedAt)}</strong></span></div><div><Icon name="check" size={21} /><span>Kaydedilen teslim<strong>{job.deliveredAt ? fmtDateTime(job.deliveredAt) : 'Teslim kaydı yok'}</strong></span></div><div><Icon name="gauge" size={21} /><span>Kabul kilometresi<strong>{km(job.intake.km)}</strong></span></div></div>
       {job.intake.complaint && <section className={styles.intakeNote}><h3>Servis kabulündeki talebiniz</h3><p>{job.intake.complaint}</p></section>}
 
-      <section className={styles.section} aria-labelledby="inspections-title"><div className={styles.sectionHeading}><div><span className={styles.eyebrow}>SERVİSİNİZDEN PAYLAŞILANLAR</span><h2 id="inspections-title">Kontrol bulguları</h2></div><span className={styles.counter}>{inspections.length} kontrol</span></div>{inspections.length ? <div className={styles.inspectionGrid}>{inspections.slice().sort((a, b) => a.at.localeCompare(b.at)).map(inspection => <article className={styles.inspection} key={inspection.id}><div className={styles.inspectionTop}><h3>{inspection.item}</h3><span className={`${styles.resultBadge} ${inspection.result === 'Uygun' ? styles.resultGood : inspection.result === 'Acil' ? styles.resultUrgent : ''}`}>{inspection.result}</span></div>{inspection.note && <p>{inspection.note}</p>}<div className={styles.inspectionFooter}><time dateTime={inspection.at}>{fmtDateTime(inspection.at)}</time><InspectionPhoto id={inspection.id} hasPhoto={!!inspection.photoPath} /></div></article>)}</div> : <div className={styles.emptyPanel}><Icon name="clipboard" size={26} /><p>Bu servis için henüz sizinle paylaşılmış kontrol bulgusu bulunmuyor.</p></div>}</section>
+      <section className={styles.section} aria-labelledby="inspections-title"><div className={styles.sectionHeading}><div><span className={styles.eyebrow}>SERVİSİNİZDEN PAYLAŞILANLAR</span><h2 id="inspections-title">Kontrol bulguları</h2></div><span className={styles.counter}>{inspections.length} kontrol</span></div>{inspections.length ? <div className={styles.inspectionGrid}>{inspections.slice().sort((a, b) => a.at.localeCompare(b.at)).map(inspection => <article className={styles.inspection} key={inspection.id}><div className={styles.inspectionTop}><h3>{inspection.item}</h3><span className={`${styles.resultBadge} ${inspection.result === 'Uygun' ? styles.resultGood : inspection.result === 'Acil' ? styles.resultUrgent : ''}`}>{inspection.result}</span></div>{inspection.note && <p>{inspection.note}</p>}{inspection.actionNote && <p>Kontrol sırasında yapılan işlem: {inspection.actionNote}</p>}<div className={styles.inspectionFooter}><time dateTime={inspection.at}>{fmtDateTime(inspection.at)}</time><InspectionPhoto id={inspection.id} hasPhoto={!!inspection.photoPath} /></div></article>)}</div> : <div className={styles.emptyPanel}><Icon name="clipboard" size={26} /><p>Bu servis için henüz sizinle paylaşılmış kontrol bulgusu bulunmuyor.</p></div>}</section>
 
       <section className={styles.section} aria-labelledby="estimates-title"><div className={styles.sectionHeading}><div><span className={styles.eyebrow}>İŞLEMLER & TEKLİF GEÇMİŞİ</span><h2 id="estimates-title">Paylaşılan teklif sürümleri</h2></div><span className={styles.counter}>{estimates.length} sürüm</span></div>{estimates.length ? <div className={styles.estimateList}>{estimates.map(estimate => <EstimateCard key={estimate.id} estimate={estimate} serviceHref={detailHref('/portal/servis', job.id)} />)}</div> : <div className={styles.emptyPanel}><Icon name="receipt" size={26} /><p>Bu servis için sizinle paylaşılmış bir teklif bulunmuyor.</p></div>}</section>
 

@@ -16,12 +16,12 @@ import { estimateMessage } from '@/lib/share';
 import { DamageMap, DeliveryForm, EvaluationForm, FuelGauge, LineForm } from '@/components/forms';
 import { EntryAssistant } from '@/components/entry-assistant';
 import {
-  addInspection, allowedMoves, amountDue, amountPaid, approvedEstimate, balance, can, createEstimateDraft, decideEstimate, estimateTotals,
+  addInspection, completeInspection, allowedMoves, amountDue, amountPaid, approvedEstimate, balance, can, createEstimateDraft, decideEstimate, estimateTotals,
   latestEstimate, lineTotals, moveJob, reassignJob, removeLine, sendEstimate, serviceName, setEstimateNote, staffName, technicians, toggleInspectionVisibility,
 } from '@/lib/commands';
 import { generateTechnicalDraft, type Suggestion } from '@/lib/advisor';
 import { fmtDate, fmtDateTime, km, money, qtyText } from '@/lib/format';
-import { inspectionResults, type Channel, type Estimate, type InspectionResult, type Job, type JobStatus } from '@/lib/types';
+import { inspectionIssue, inspectionPending, inspectionResults, type Channel, type Inspection, type Estimate, type InspectionResult, type Job, type JobStatus } from '@/lib/types';
 
 type Tab = 'overview' | 'inspection' | 'repair' | 'estimate' | 'payments' | 'history';
 const flow: JobStatus[] = ['Kabul edildi', 'İnceleniyor', 'Onay bekliyor', 'İşlemde', 'Son kontrol', 'Teslime hazır', 'Teslim edildi'];
@@ -59,6 +59,7 @@ function JobDetail() {
       title={<span className="title-row"><span className="mono">{job.no}</span><Status value={job.status} /><PriorityBadge job={job} /><DueBadge job={job} /></span>}
       sub={<>{serviceName(state, job.serviceId)} · kabul {fmtDateTime(job.createdAt)} · danışman {staffName(state, job.advisorId)}</>}
       actions={<>
+        <Link className="btn" href={detailHref('/araclar/detay', vehicle.id)}><Icon name="car" size={15} />Araç dosyası</Link>
         {moves.filter(m => m !== 'İptal').map(m => <Button key={m} variant="primary" onClick={() => doMove(m)}>{m === 'Teslime hazır' && job.status === 'Onay bekliyor' ? 'İşlemsiz teslime hazırla' : m}<Icon name="arrow" size={14} /></Button>)}
         {job.status === 'Teslime hazır' && can(actor, 'payment.write') && <Button variant="primary" icon="check" onClick={() => setModal('deliver')}>Teslim et</Button>}
         {showMoney && balance(job) > 0 && <Button icon="wallet" onClick={() => setModal('payment')}>Tahsilat</Button>}
@@ -72,8 +73,8 @@ function JobDetail() {
     <div className="detail-layout">
       <div className="detail-main">
         <Tabs value={tab} onChange={setTab} items={[
-          ['overview', 'Kabul bilgileri'], ['inspection', 'Kontrol bulguları', job.inspections.length],
-          ['repair', 'Onarım', job.inspections.filter(i => i.result !== 'Uygun' && !i.repair?.verification).length], ['estimate', 'Teklif', job.estimates.length],
+          ['overview', 'Kabul bilgileri'], ['inspection', 'Kontrol listesi', job.inspections.length],
+          ['repair', 'Onarım', job.inspections.filter(i => i.repair).length], ['estimate', 'Teklif', job.estimates.length],
           ...(showMoney ? [['payments', 'Tahsilat', job.payments.length] as [Tab, string, number]] : []), ['history', 'Durum geçmişi', job.history.length],
         ]} />
         {tab === 'overview' && <Overview job={job} />}
@@ -88,7 +89,7 @@ function JobDetail() {
         <DeliveryPlan job={job} />
         <Card title="Araç">
           <CarDrawing vehicle={vehicle} />
-          <div className="row-between mt"><Plate value={vehicle.plate} /><Link href={detailHref('/araclar/detay', vehicle.id)} className="btn sm link">Araç dosyası</Link></div>
+          <div className="mt"><Plate value={vehicle.plate} /></div>
           <KV items={[['Model', `${vehicle.brand} ${vehicle.model} · ${vehicle.year}`], ['Kabul km', km(job.intake.km)], ['Yakıt / vites', `${vehicle.fuel} · ${vehicle.transmission}`], ['Şasi', <span className="mono small" key="v">{vehicle.vin || '—'}</span>]]} />
         </Card>
         <Card title="Müşteri">
@@ -154,6 +155,9 @@ function Inspections({ job, onOpenRepair }: { job: Job; onOpenRepair: (inspectio
   const [entry, setEntry] = useState({ item: '', note: '', result: '' });
   const [entryVersion, setEntryVersion] = useState(0);
   const [draft, setDraft] = useState<(ReturnType<typeof generateTechnicalDraft> & { causes?: string[]; ai?: boolean; notice?: string }) | null>(null);
+  const [recordingId, setRecordingId] = useState<string | null>(null);
+  const recording = job.inspections.find(i => i.id === recordingId && inspectionPending(i));
+  const pendingCount = job.inspections.filter(inspectionPending).length;
   const [thinking, setThinking] = useState(false);
   const [picked, setPicked] = useState<Set<number>>(new Set());
   const writable = can(actor, 'inspection.write') && !['Teslim edildi', 'İptal'].includes(job.status);
@@ -168,36 +172,69 @@ function Inspections({ job, onOpenRepair }: { job: Job; onOpenRepair: (inspectio
       setDraft(data);
     } catch {
       // Network or server failure: the same rule engine runs locally so the technician is never blocked.
-      const past = state.jobs.filter(j => j.vehicleId === vehicle.id && j.id !== job.id).flatMap(j => j.inspections.filter(i => i.result !== 'Uygun').map(i => i.item));
+      const past = state.jobs.filter(j => j.vehicleId === vehicle.id && j.id !== job.id).flatMap(j => j.inspections.filter(inspectionIssue).map(i => i.item));
       setDraft({ ...generateTechnicalDraft({ brand: vehicle.brand, model: vehicle.model, year: vehicle.year, km: job.intake.km, fuel: vehicle.fuel, complaint: job.intake.complaint, pastItems: past }), notice: 'Sunucuya ulaşılamadı; tarayıcıdaki kural tabanlı motor kullanıldı.' });
     } finally { setThinking(false) }
   }
-  async function addPicked(list: Suggestion[]) {
-    const chosen = list.filter((_, i) => picked.has(i));
-    await run((s, a) => chosen.reduce((st, x) => addInspection(st, a, job.id, { item: x.item, result: x.priority, note: (draft?.ai ? 'Yapay zekâ önerisi' : 'Ön değerlendirme önerisi') + '; muayene ile doğrulanmalı. ' + x.reason, customerVisible: false, source: 'Ön değerlendirme' }), s), `${chosen.length} ön değerlendirme önerisi bulgu listesine eklendi`, job.no);
-    setDraft(null);
+  const existingItems = new Set(job.inspections.map(i => i.item.toLocaleLowerCase('tr-TR')));
+  const suggestions = draft?.suggestions ?? [];
+  const availableSuggestions = suggestions.filter(suggestion => {
+    const key = suggestion.item.trim().toLocaleLowerCase('tr-TR');
+    if (existingItems.has(key)) return false;
+    existingItems.add(key);
+    return true;
+  });
+  const selectable = suggestions.filter((suggestion, index) => picked.has(index) && availableSuggestions.includes(suggestion));
+  const suggestionForm = useFormRunner();
+
+  function addPicked(chosen: Suggestion[]) {
+    if (!chosen.length || suggestionForm.busy) return;
+    suggestionForm.submit(() => run((s, a) => chosen.reduce((next, suggestion) => addInspection(next, a, job.id, {
+      item: suggestion.item, result: suggestion.priority, note: suggestion.reason.slice(0, 600), customerVisible: false, source: 'Ön değerlendirme',
+    }), s), `${chosen.length} madde kontrol listesine eklendi`, job.no), () => {
+      setDraft(null);
+      setPicked(new Set());
+    });
   }
 
   return <div className="stack">
-    <Card title="Kontrol bulguları" sub="Kabuldeki mevcut hasarlardan ayrı tutulur. Müşteriye açık işaretli bulgular portalda ve servis formunda görünür." flush>
-      {job.inspections.length ? <table className="table">
-        <thead><tr><th>Kontrol maddesi</th><th>Sonuç</th><th className="hide-sm">Açıklama</th><th className="hide-sm">Kaydeden</th><th>Müşteri</th></tr></thead>
-        <tbody>{job.inspections.map(i => <tr key={i.id}>
-          <td><strong>{i.item}</strong><InspectionPhoto id={i.id} hasPhoto={!!i.photoPath} writable={writable} />{i.source === 'Ön değerlendirme' && <small className="cell-sub">Ön değerlendirmeden</small>}
-            {i.result !== 'Uygun' && <div><Button size="sm" variant="link" onClick={() => onOpenRepair(i.id)}>Onarım kaydına git</Button></div>}
+    <Card title="Kontrol listesi" sub={`${job.inspections.length - pendingCount} sonuç kaydedildi · ${pendingCount} kontrol bekliyor`} flush>
+      {job.inspections.length ? <div className="table-wrap"><table className="table">
+        <thead><tr><th>Kontrol maddesi</th><th>Muayene sonucu</th><th>İşlem durumu</th><th>Müşteri</th></tr></thead>
+        <tbody>{job.inspections.map(i => {
+          const pending = inspectionPending(i);
+          return <tr key={i.id}>
+          <td><strong>{i.item}</strong><InspectionPhoto id={i.id} hasPhoto={!!i.photoPath} writable={writable} />
+            {pending && <small className="cell-sub">{suggestionPriority[i.result]}{i.note && ` · ${i.note}`}</small>}
           </td>
-          <td><Status value={i.result} /></td>
-          <td className="hide-sm small">{i.note || '—'}</td>
-          <td className="hide-sm small">{i.by}<small className="cell-sub">{fmtDateTime(i.at)}</small></td>
-          <td>{can(actor, 'estimate.write') ? <button className={'vis-toggle ' + (i.customerVisible ? 'on' : '')} onClick={() => run((s, a) => toggleInspectionVisibility(s, a, job.id, i.id), i.customerVisible ? 'Bulgu müşteriden gizlendi' : 'Bulgu müşteriye açıldı', job.no)} aria-label={i.customerVisible ? 'Müşteriye açık' : 'Yalnız personel'}><Icon name={i.customerVisible ? 'eye' : 'eyeoff'} size={14} />{i.customerVisible ? 'Açık' : 'Gizli'}</button> : <span className="small muted">{i.customerVisible ? 'Açık' : 'Gizli'}</span>}</td>
-        </tr>)}</tbody>
-      </table> : <Empty icon="clipboard" title="Henüz bulgu kaydedilmedi" />}
+          <td>{pending ? <>
+            <Status value="Kontrol bekliyor" />
+            {writable && <div><Button size="sm" variant="link" onClick={() => setRecordingId(i.id)}>Sonuç kaydet</Button></div>}
+          </> : <>
+            <Status value={i.result} />
+            {i.note && <small className="cell-sub">{i.note}</small>}
+            <small className="cell-sub">{i.by} · {fmtDateTime(i.at)}</small>
+          </>}</td>
+          <td className="small">{i.repair ? <>
+            <strong>{i.repair.verification ? 'Son kontrol doğrulandı' : 'Onarım kaydedildi'}</strong>
+            <small className="cell-sub">{i.repair.note}</small>
+            {i.repair.verification && <small className="cell-sub">Son kontrol: {i.repair.verification.note}</small>}
+          </> : pending ? 'Kontrol sonucu bekleniyor' : i.actionNote ? null : i.result === 'Uygun' ? 'Onarım gerekmedi' : 'Onarım kaydı yok'}
+            {i.actionNote && <small className="cell-sub">{i.actionNote}</small>}
+            {(inspectionIssue(i) || i.repair) && <div><Button size="sm" variant="link" onClick={() => onOpenRepair(i.id)}>Onarım ayrıntısı</Button></div>}
+          </td>
+          <td>{pending ? <span className="small muted">Gizli</span> : can(actor, 'estimate.write') ? <button className={'vis-toggle ' + (i.customerVisible ? 'on' : '')} onClick={() => run((s, a) => toggleInspectionVisibility(s, a, job.id, i.id), i.customerVisible ? 'Bulgu müşteriden gizlendi' : 'Bulgu müşteriye açıldı', job.no)} aria-label={i.customerVisible ? 'Müşteriye açık' : 'Yalnız personel'}><Icon name={i.customerVisible ? 'eye' : 'eyeoff'} size={14} />{i.customerVisible ? 'Açık' : 'Gizli'}</button> : <span className="small muted">{i.customerVisible ? 'Açık' : 'Gizli'}</span>}</td>
+        </tr>;
+        })}</tbody>
+      </table></div> : <Empty icon="clipboard" title="Henüz kontrol maddesi eklenmedi" />}
     </Card>
 
-    {writable && <Card title="Bulgu ekle">
+    {writable && recording && <InspectionResultForm key={recording.id} job={job} inspection={recording} onClose={() => setRecordingId(null)} />}
+
+    {writable && <Card title="Tamamlanan kontrolü ekle">
       <form className="form" onSubmit={e => {
         e.preventDefault(); const f = new FormData(e.currentTarget); const form = e.currentTarget;
-        submit(() => run((s, a) => addInspection(s, a, job.id, { item: String(f.get('item')), result: String(f.get('result')) as InspectionResult, note: String(f.get('note')), customerVisible: f.get('visible') === 'on' }), 'Kontrol bulgusu eklendi', job.no), () => {
+        submit(() => run((s, a) => addInspection(s, a, job.id, { item: String(f.get('item')), result: String(f.get('result')) as InspectionResult, note: String(f.get('note')), actionNote: String(f.get('actionNote')), customerVisible: f.get('visible') === 'on' }), 'Kontrol bulgusu eklendi', job.no), () => {
           form.reset();
           setEntry({ item: '', note: '', result: '' });
           setEntryVersion(version => version + 1);
@@ -210,13 +247,14 @@ function Inspections({ job, onOpenRepair }: { job: Job; onOpenRepair: (inspectio
           <Field label="Ölçüm / açıklama" wide><input name="note" maxLength={600} value={entry.note} onChange={e => setEntry({ ...entry, note: e.target.value })} placeholder="Ör. 3 mm, sol ön disk çizik" /></Field>
         </div>
         <EntryAssistant key={entryVersion} mode="inspection" currentText={[entry.item, entry.note].filter(Boolean).join('\n')} onAccept={draft => setEntry({ ...draft, result: draft.result ?? '' })} />
+        <Field label="Kontrol sırasında yapılan işlem (isteğe bağlı)"><input name="actionNote" maxLength={300} placeholder="Ör. Lastik basınçları ayarlandı." /></Field>
         <datalist id="check-items">{['Ön fren balata kalınlığı', 'Arka fren balata kalınlığı', 'Fren diski yüzeyi', 'Fren hidroliği seviyesi ve nem oranı', 'Lastik diş derinliği', 'Akü sağlık testi', 'Motor yağı seviyesi', 'Soğutma sıvısı seviyesi', 'Ön düzen boşlukları', 'Amortisörler', 'Silecekler', 'Aydınlatma', 'Egzoz sistemi', 'OBD arıza kodları'].map(x => <option key={x} value={x} />)}</datalist>
         <div className="row-between"><label className="check"><input type="checkbox" name="visible" defaultChecked /> Müşteriye açık</label><button className="btn primary" disabled={busy}>Bulguyu kaydet</button></div>
       </form>
     </Card>}
 
-    {writable && <Card title={<span className="title-row">Teknik ön değerlendirme<span className="tag slate">Yapay zekâ destekli</span></span>} sub="Araç bilgisi, kilometre ve şikâyetten muayene kontrol listesi önerir. Kesin teşhis değildir; seçtikleriniz onayınızla bulgu listesine eklenir."
-      actions={<Button icon="clipboard" variant={draft ? 'default' : 'primary'} disabled={thinking} onClick={makeDraft}>{draft ? 'Yeniden oluştur' : 'Öneri oluştur'}</Button>}>
+    {writable && <Card title={<span className="title-row">Teknik ön değerlendirme<span className="tag slate">Yapay zekâ destekli</span></span>} sub="Araç bilgilerine ve servis geçmişine göre kontrol önerir. Seçilen maddeler teknisyen sonuç girene kadar kontrol bekler."
+      actions={<Button icon="clipboard" variant={draft ? 'default' : 'primary'} disabled={thinking || suggestionForm.busy} onClick={makeDraft}>{draft ? 'Yeniden oluştur' : 'Öneri oluştur'}</Button>}>
       <p className="small muted"><Icon name="lock" size={12} /> Modele yalnız marka/model, yıl, kabul km, yakıt türü, şikâyet metni ve aracın önceki bulguları gönderilir. Müşteri adı, telefon, plaka ve iç notlar gönderilmez.</p>
       {thinking && <div className="ai-panel"><div className="ai-loading"><i />Şikâyet ve araç geçmişi değerlendiriliyor…</div></div>}
       {draft && !thinking && <div className="ai-panel">
@@ -224,11 +262,47 @@ function Inspections({ job, onOpenRepair }: { job: Job; onOpenRepair: (inspectio
         {draft.notice && <div className="banner warn"><Icon name="alert" size={14} />{draft.notice}</div>}
         <p>{draft.explanation}</p>
         {!!draft.causes?.length && <div><div className="mini-head">Olası nedenler</div><ol className="ai-causes">{draft.causes.map(c => <li key={c}>{c}</li>)}</ol></div>}
-        <ul className="draft-list">{draft.suggestions.map((sg, i) => <li key={i}><label className="check"><input type="checkbox" checked={picked.has(i)} onChange={() => setPicked(p => { const n = new Set(p); if (n.has(i)) n.delete(i); else n.add(i); return n })} /><span><strong>{sg.item}</strong><small>{sg.reason}</small></span></label><Status value={sg.priority} /></li>)}</ul>
-        <div className="row-between wrap"><small className="muted">Öneriler teknisyen muayenesiyle doğrulanmalıdır.</small><Button variant="primary" disabled={!picked.size} onClick={() => addPicked(draft.suggestions)}>Seçilenleri bulgu olarak ekle ({picked.size})</Button></div>
+        <ul className="draft-list">{draft.suggestions.map((sg, i) => <li key={i}><label className="check"><input type="checkbox" disabled={suggestionForm.busy || !availableSuggestions.includes(sg)} checked={availableSuggestions.includes(sg) && picked.has(i)} onChange={() => setPicked(p => { const n = new Set(p); if (n.has(i)) n.delete(i); else n.add(i); return n })} /><span><strong>{sg.item}</strong><small>{sg.reason}</small></span></label><Status value={availableSuggestions.includes(sg) ? suggestionPriority[sg.priority] : 'Listede var'} /></li>)}</ul>
+        <FormError error={suggestionForm.error} />
+        <div className="row-between wrap"><small className="muted">Muayene sonucu teknisyen tarafından kaydedilir.</small><Button variant="primary" disabled={!selectable.length || suggestionForm.busy} onClick={() => addPicked(selectable)}>Kontrol listesine ekle ({selectable.length})</Button></div>
       </div>}
     </Card>}
   </div>;
+}
+
+const suggestionPriority: Record<InspectionResult, string> = {
+  Uygun: 'Rutin kontrol',
+  'Takip edilmeli': 'Öncelikli kontrol',
+  Acil: 'Acil kontrol önerisi',
+};
+
+function InspectionResultForm({ job, inspection, onClose }: { job: Job; inspection: Inspection; onClose: () => void }) {
+  const { run } = useApp();
+  const { busy, error, submit } = useFormRunner();
+  return <Modal open title="Kontrol sonucunu kaydet" onClose={onClose}>
+    <form className="form" onSubmit={event => {
+      event.preventDefault();
+      if (busy) return;
+      const data = new FormData(event.currentTarget);
+      const result = String(data.get('result')) as InspectionResult;
+      const note = String(data.get('note'));
+      submit(() => run((s, a) => completeInspection(s, a, job.id, inspection.id, result, note, String(data.get('actionNote'))), 'Kontrol sonucu kaydedildi', job.no), onClose);
+    }}>
+      <p><strong>{inspection.item}</strong></p>
+      <FormError error={error} />
+      <Field label="Muayene sonucu">
+        <select name="result" required defaultValue="">
+          <option value="" disabled>Sonuç seçin</option>
+          <option value="Uygun">Uygun · sorun görülmedi</option>
+          <option value="Takip edilmeli">Takip edilmeli · bulgu takip veya işlem gerektiriyor</option>
+          <option value="Acil">Acil · bulgu öncelikli müdahale gerektiriyor</option>
+        </select>
+      </Field>
+      <Field label="Ölçüm / gözlem"><textarea name="note" rows={3} required minLength={3} maxLength={600} placeholder="Ör. OBD taraması yapıldı, arıza kodu görülmedi." /></Field>
+      <Field label="Kontrol sırasında yapılan işlem (isteğe bağlı)"><input name="actionNote" maxLength={300} placeholder="Ör. Lastik basınçları ayarlandı." /></Field>
+      <div className="form-actions"><Button onClick={onClose}>Vazgeç</Button><Button type="submit" variant="primary" disabled={busy}>Sonucu kaydet</Button></div>
+    </form>
+  </Modal>;
 }
 
 function EstimatePanel({ job }: { job: Job }) {

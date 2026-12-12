@@ -45,7 +45,7 @@ function PortalJob() {
   const t = e ? estimateTotals(e) : null;
   const currentStage = stage[job.status] ?? -1;
   const phone = state.settings.company.phone;
-  const checks = job.inspections.filter(i => i.result === 'Uygun').length;
+  const checks = job.inspections.filter(i => i.result === 'Uygun' && !i.repair?.verification).length;
   const resolved = job.inspections.filter(i => i.repair?.verification).length;
   const attention = job.inspections.length - checks - resolved;
 
@@ -77,7 +77,7 @@ function PortalJob() {
 
     <div className="grid-main">
       <Card title="Kontrol sonuçları" sub="Teknisyenin sizinle paylaştığı bulgular" flush>
-        {job.inspections.length ? <ul className="finding-list">{job.inspections.map(i => <li key={i.id}><Status value={i.result} /><div><strong>{i.item}</strong><InspectionPhoto id={i.id} hasPhoto={!!i.photoPath} />{i.note && <p>{i.note}</p>}
+        {job.inspections.length ? <ul className="finding-list">{job.inspections.map(i => <li key={i.id}><Status value={i.result} /><div><strong>{i.item}</strong><InspectionPhoto id={i.id} hasPhoto={!!i.photoPath} />{i.note && <p>{i.note}</p>}{i.actionNote && <p>Kontrol sırasında yapılan işlem: {i.actionNote}</p>}
           {i.repair && <p><strong>Onarıldı:</strong> {i.repair.note}</p>}
           {i.repair?.verification && <p><strong>Son kontrolde doğrulandı:</strong> {i.repair.verification.note}</p>}
         </div></li>)}</ul> : <Empty icon="clipboard" title="Henüz paylaşılan bulgu yok" />}

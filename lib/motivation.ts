@@ -1,11 +1,11 @@
-import type { State, MotivationMetric, DevelopmentGoal } from './types';
+import { inspectionPending, type State, type MotivationMetric, type DevelopmentGoal } from './types';
 import { today } from './format';
 import { isOnTime } from './technician-performance';
 export const metricLabels: Record<MotivationMetric, string> = { onTime: 'Zamanında teslim (%)', findings: 'Bulgu sayısı', photoRate: 'Fotoğraflı bulgu (%)', deliveries: 'Teslim sayısı' };
 export function motivationMetrics(s: State, technicianId: string, start: number, end: number) {
   const jobs = s.jobs.filter(j => j.technicianId === technicianId);
   const delivered = jobs.filter(j => j.status === 'Teslim edildi' && Date.parse(j.deliveredAt ?? '') >= start && Date.parse(j.deliveredAt ?? '') <= end);
-  const findings = jobs.filter(j => j.status !== 'İptal').flatMap(j => j.inspections).filter(i => Date.parse(i.at) >= start && Date.parse(i.at) <= end);
+  const findings = jobs.filter(j => j.status !== 'İptal').flatMap(j => j.inspections).filter(i => !inspectionPending(i) && Date.parse(i.at) >= start && Date.parse(i.at) <= end);
   return { deliveries: delivered.length, onTime: delivered.length ? delivered.filter(isOnTime).length / delivered.length * 100 : 0, findings: findings.length, photoRate: findings.length ? findings.filter(i => i.photoPath).length / findings.length * 100 : 0 };
 }
 export function specialties(s: State, technicianId: string, clock = new Date()) {

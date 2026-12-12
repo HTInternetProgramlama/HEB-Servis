@@ -7,6 +7,7 @@ import { Icon } from '@/components/icons';
 import { Modal } from '@/components/ui';
 import { ShareSheet } from '@/components/share-sheet';
 import { serviceFormMessage } from '@/lib/share';
+import { inspectionShared } from '@/lib/types';
 import { amountDue, amountPaid, approvedEstimate, balance, estimateTotals, lineTotals, serviceName, staffName } from '@/lib/rules';
 import { fmtDate, fmtDateTime, km, money, plateText, qtyText } from '@/lib/format';
 
@@ -65,8 +66,8 @@ function ServiceForm() {
       </section>
       <section><h2>Müşteri talebi</h2><p>{job.intake.complaint}</p>
         <p className="small"><b>Kabulde mevcut hasarlar:</b> {job.intake.damages.length ? job.intake.damages.map(d => `${d.area} – ${d.kind}${d.note ? ` (${d.note})` : ''}`).join('; ') : 'Yok'}. <b>Hizmet:</b> {serviceName(state, job.serviceId)}. <b>Teknisyen:</b> {staffName(state, job.technicianId)}.</p></section>
-      {job.inspections.some(i => i.customerVisible) && <section><h2>Kontrol sonuçları</h2><table className="sheet-table"><thead><tr><th>Kontrol</th><th>Sonuç</th><th>Açıklama</th></tr></thead>
-        <tbody>{job.inspections.filter(i => i.customerVisible).map(i => <tr key={i.id}><td>{i.item}</td><td>{i.result}</td><td>{i.note}
+      {job.inspections.some(inspectionShared) && <section><h2>Kontrol sonuçları</h2><table className="sheet-table"><thead><tr><th>Kontrol</th><th>Sonuç</th><th>Açıklama</th></tr></thead>
+        <tbody>{job.inspections.filter(inspectionShared).map(i => <tr key={i.id}><td>{i.item}</td><td>{i.result}</td><td>{i.note}{i.actionNote && <p>Kontrol sırasında yapılan işlem: {i.actionNote}</p>}
           {i.repair && <div><strong>Onarıldı:</strong> {i.repair.note}</div>}
           {i.repair?.verification && <div><strong>Son kontrolde doğrulandı:</strong> {i.repair.verification.note}</div>}
         </td></tr>)}</tbody></table></section>}

@@ -4,10 +4,23 @@ import { validCommand } from '../lib/server/validation';
 import { visibleState } from '../lib/server/service';
 import { databaseSeed } from '../scripts/seed-data';
 import { seed } from '../lib/seed';
-import { stableUuid, flattenState } from '../lib/server/repository';
+import { stableUuid, flattenState, readRelationalState } from '../lib/server/repository';
 import { photoType } from '../lib/server/photos';
 
 const state = seed();
+test('kontrol sırasında yapılan işlem API doğrulamasından ve kayıt dönüşümünden geçer', async () => {
+  const job = state.jobs.find(j => j.inspections.length)!;
+  const [inspection, ...rest] = job.inspections;
+  const actionNote = 'Lastik basınçları ayarlandı';
+  const command = { name: 'completeInspection' as const, args: [job.id, inspection.id, 'Uygun', 'Basınç tekrar ölçüldü', actionNote] };
+  assert.equal(validCommand(command), true);
+  assert.equal(validCommand({ ...command, args: [job.id, inspection.id, 'Kontrol bekliyor', 'Ölçüldü', actionNote] }), false);
+  const rows = flattenState({ ...state, jobs: [{ ...job, inspections: [{ ...inspection, actionNote }, ...rest] }] });
+  const data = { ...rows, control: { revision: 1, seq_customer: 0, seq_appointment: 0, seq_job: 0 } };
+  const query = (async () => ({ rows: [{ data }] })) as unknown as Parameters<typeof readRelationalState>[0]['query'];
+  const saved = await readRelationalState({ query });
+  assert.equal(saved.state.jobs[0].inspections[0].actionNote, actionNote);
+});
 test('sunucu müşteri yanıtı başka müşterinin bilgilerini ve gizli bulguları içermez', () => {
   const u = state.users.find(u => u.role === 'customer')!;
   const s = visibleState(state, { userId: u.id, name: u.name, role: u.role, customerId: u.customerId });

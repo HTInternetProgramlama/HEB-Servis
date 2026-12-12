@@ -4,11 +4,13 @@ import { fail } from './errors';
 import { readState, transaction, writeState } from './database';
 import { supabaseAdmin } from './supabase';
 
+import { inspectionShared } from '../types';
+
 function photoJob(state: Awaited<ReturnType<typeof readState>>['state'], actor: Actor, inspectionId: string, write: boolean) {
   const job = state.jobs.find(j => j.inspections.some(i => i.id === inspectionId));
   if (!job) return fail(404, 'Kontrol bulgusu bulunamadı.');
   const inspection = job.inspections.find(i => i.id === inspectionId)!;
-  if (actor.role === 'customer' && (write || job.customerId !== actor.customerId || !inspection.customerVisible)) return fail(403, 'Bu fotoğrafa erişiminiz yok.');
+  if (actor.role === 'customer' && (write || job.customerId !== actor.customerId || !inspectionShared(inspection))) return fail(403, 'Bu fotoğrafa erişiminiz yok.');
   if (actor.role === 'technician' && job.technicianId !== actor.userId) return fail(403, 'Yalnız size atanan işlere erişebilirsiniz.');
   if (write && ['Teslim edildi', 'İptal'].includes(job.status)) return fail(422, 'Kapanmış işe fotoğraf eklenemez.');
   return { job, inspection };

@@ -35,6 +35,7 @@ export const openJob = wrap('openJob');
 export const moveJob = wrap('moveJob');
 export const reassignJob = wrap('reassignJob');
 export const addInspection = wrap('addInspection');
+export const completeInspection = wrap('completeInspection');
 export const recordInspectionRepair = wrap('recordInspectionRepair');
 export const recordInspectionRepairWithParts = wrap('recordInspectionRepairWithParts');
 export const toggleInspectionVisibility = wrap('toggleInspectionVisibility');

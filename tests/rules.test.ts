@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { seed } from '../lib/seed';
 import {
-  addCustomer, addInspection, addNote, addVehicle, allowedMoves, amountDue, balance, confirmAppointment, createEstimateDraft, decideEstimate,
+  addCustomer, addInspection, completeInspection, addNote, addVehicle, allowedMoves, amountDue, balance, confirmAppointment, createEstimateDraft, decideEstimate,
   deliverJob, estimateTotals, evaluateVisit, lineTotals, moveJob, openJob, portalView, recordInspectionRepair, recordInspectionRepairWithParts, recordPayment, recordStockMovement, requestAppointment, sendEstimate, stockBalance,
-  setAppointmentStatus, updateCustomer, upsertLine, can,
+  setAppointmentStatus, toggleInspectionVisibility, updateCustomer, upsertLine, can,
 } from '../lib/rules';
 import { generateTechnicalDraft } from '../lib/advisor';
 import { parseMoney, parseQty } from '../lib/format';
@@ -31,6 +31,39 @@ function withSentEstimate() {
   s = sendEstimate(s, advisor, id, clock);
   return { s, id };
 }
+
+test('ön değerlendirme, teknisyen sonucu ve onarım aynı kontrol kaydında ilerler', () => {
+  let s = walkIn(base());
+  const { id } = s.jobs[0];
+  const suggestion = { item: 'Fren hidroliği', result: 'Acil', note: 'Geçmiş servis kaydı', customerVisible: true, source: 'Ön değerlendirme' } as const;
+  s = addInspection(s, advisor, id, suggestion, clock);
+  s = addInspection(s, advisor, id, { ...suggestion, item: 'Akü testi', result: 'Uygun' }, clock);
+  const [brake, battery] = s.jobs[0].inspections;
+  assert.equal(brake.customerVisible, false);
+  // Eski sürümde müşteriye açılmış bir öneri de muayene sonucu olarak paylaşılmaz.
+  const legacy = { ...s, jobs: [{ ...s.jobs[0], inspections: [{ ...brake, customerVisible: true }, battery] }] };
+  assert.equal(portalView(legacy, ayse).jobs[0].inspections.length, 0);
+  assert.throws(() => toggleInspectionVisibility(s, advisor, id, brake.id), /Yalnız kaydedilmiş/);
+  assert.throws(() => recordInspectionRepair(s, tech, id, brake.id, 'repair', 'Sıvı değişimi', clock), /kontrol sonucunu/);
+  assert.throws(() => completeInspection(s, otherTech, id, brake.id, 'Acil', 'Seviye düşük', '', clock), /atanan/);
+  assert.throws(() => completeInspection(s, tech, id, brake.id, 'Acil', '  ', '', clock), /3–600/);
+  s = completeInspection(s, tech, id, brake.id, 'Takip edilmeli', 'Seviye minimum çizgisinin altında', '', clock);
+  s = completeInspection(s, tech, id, battery.id, 'Uygun', 'Akü testi normal', 'Kutup başları temizlendi', clock);
+  assert.throws(() => completeInspection(s, tech, id, battery.id, 'Acil', 'Yeni sonuç', '', clock), /bekleyen sonuç/);
+  assert.throws(() => recordInspectionRepair(s, tech, id, battery.id, 'repair', 'Akü değişimi', clock), /sorun bulunan/);
+  s = recordInspectionRepair(s, tech, id, brake.id, 'repair', 'Fren hidroliği yenilendi', clock);
+  const [completed, checked] = s.jobs[0].inspections;
+  assert.deepEqual([completed.id, checked.id], [brake.id, battery.id]);
+  assert.equal(completed.source, 'Teknisyen');
+  assert.equal(completed.by, tech.name);
+  assert.equal(completed.result, 'Takip edilmeli');
+  assert.equal(completed.note, 'Seviye minimum çizgisinin altında');
+  assert.equal(completed.repair?.note, 'Fren hidroliği yenilendi');
+  assert.equal(checked.repair, undefined);
+  assert.equal(checked.actionNote, 'Kutup başları temizlendi');
+  s = toggleInspectionVisibility(s, advisor, id, brake.id);
+  assert.equal(portalView(s, ayse).jobs[0].inspections[0].id, brake.id);
+});
 
 test('bulgu onarımı ve son kontrol ayrı kaydedilir, ilk sonuç korunur', () => {
   const { s, id } = withSentEstimate();

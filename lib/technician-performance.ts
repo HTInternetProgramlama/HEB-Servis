@@ -1,6 +1,6 @@
 import { deliveryInfo, isUrgent } from './delivery';
 import { today, daysBetween } from './format';
-import type { Job, State, TechnicianBadge } from './types';
+import { inspectionPending, type Job, type State, type TechnicianBadge } from './types';
 
 export const performancePeriods = ['month', '30days', 'quarter', 'all'] as const;
 export type PerformancePeriod = typeof performancePeriods[number];
@@ -41,7 +41,7 @@ export function technicianPerformance(state: State, period: PerformancePeriod, c
     const reviews = state.evaluations.filter(e => ids.has(e.jobId) && inPeriod(e.at));
     const averages = reviews.map(e => (e.punctuality + e.payment + e.communication) / 3);
     const average = averages.length ? averages.reduce((a, b) => a + b, 0) / averages.length : null;
-    const findings = jobs.filter(j => j.status !== 'İptal').flatMap(j => j.inspections).filter(i => inPeriod(i.at));
+    const findings = jobs.filter(j => j.status !== 'İptal').flatMap(j => j.inspections).filter(i => !inspectionPending(i) && inPeriod(i.at));
     const onTime = delivered.filter(isOnTime).length, rate = delivered.length ? onTime / delivered.length : null;
     const urgent = delivered.filter(isUrgent), urgentOnTime = urgent.filter(isOnTime).length;
     let currentStreak = 0, longestStreak = 0;

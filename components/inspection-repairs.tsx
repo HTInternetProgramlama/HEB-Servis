@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { can, recordInspectionRepair, recordInspectionRepairWithParts, stockBalance } from '@/lib/commands';
 import { fmtDateTime, parseQty, qtyText, uid } from '@/lib/format';
-import type { Inspection, Job } from '@/lib/types';
+import { inspectionIssue, inspectionPending, type Inspection, type Job } from '@/lib/types';
 import { EntryAssistant } from './entry-assistant';
 import { Icon } from './icons';
 import { useApp } from './store';
@@ -15,17 +15,17 @@ export function InspectionRepairs({ job, selectedId, onSelect }: {
   onSelect: (id: string) => void;
 }) {
   const { actor } = useApp();
-  const findings = job.inspections.filter(inspection => inspection.result !== 'Uygun');
+  const findings = job.inspections.filter(inspection => inspectionIssue(inspection) || inspection.repair);
   const selected = findings.find(inspection => inspection.id === selectedId)
     ?? findings.find(inspection => !inspection.repair?.verification) ?? findings[0];
   const writable = can(actor, 'inspection.write') && !['Teslim edildi', 'İptal'].includes(job.status);
 
   if (!selected) return <Card title="Onarım ve son kontrol"><Empty icon="wrench" title="Onarıma uygun bulgu yok">
-    Acil veya takip edilmeli olarak kaydedilen bulgular burada görünür.
+    Teknisyen sonuç girdikten sonra takip veya müdahale gerektiren bulgular burada görünür.
   </Empty></Card>;
 
   return <div className={styles.layout}>
-    <Card title="Onarım bulguları" flush>
+    <Card title="Onarım ve takip" sub="Muayene bulguları ve kaydedilen onarımlar" flush>
       <ul className={styles.findings}>
         {findings.map(inspection => <li key={inspection.id}>
           <button type="button" aria-pressed={inspection.id === selected.id} onClick={() => onSelect(inspection.id)}>
@@ -35,11 +35,16 @@ export function InspectionRepairs({ job, selectedId, onSelect }: {
         </li>)}
       </ul>
     </Card>
-    <Card title={selected.item} actions={<Status value={selected.result} />}>
+    <Card title={selected.item} actions={<Status value={inspectionPending(selected) ? 'Kontrol bekliyor' : selected.result} />}>
       <ol className={styles.steps}>
         <li>
           <span className={styles.stepIcon}><Icon name="clipboard" size={16} /></span>
-          <WorkRecord title="İlk bulgu" record={selected} />
+          <div>
+            {inspectionPending(selected)
+              ? <><h3>Muayene sonucu bekleniyor</h3><p className="small muted">Teknisyenin sonucunu kontrol listesinden kaydedin.</p></>
+              : <WorkRecord title="Muayene bulgusu" record={selected} />}
+            {selected.actionNote && <p className="small">Kontrol sırasında yapılan işlem: {selected.actionNote}</p>}
+          </div>
         </li>
         <li>
           <span className={styles.stepIcon}><Icon name={selected.repair ? 'check' : 'wrench'} size={16} /></span>
@@ -61,8 +66,8 @@ export function InspectionRepairs({ job, selectedId, onSelect }: {
           <span className={styles.stepIcon}><Icon name="check" size={16} /></span>
           {selected.repair?.verification ? <WorkRecord title="Son kontrolde doğrulandı" record={selected.repair.verification} /> : <div>
             <h3>Son kontrol</h3>
-            {writable && selected.repair ? <WorkForm key={selected.id + '-verify'} job={job} inspection={selected} step="verify" />
-              : <p className="muted small">{writable ? 'Onarım kaydedildikten sonra son kontrol eklenebilir.' : 'Son kontrol kaydı yok.'}</p>}
+            {writable && selected.repair && !inspectionPending(selected) ? <WorkForm key={selected.id + '-verify'} job={job} inspection={selected} step="verify" />
+              : <p className="muted small">{writable ? (inspectionPending(selected) ? 'Önce muayene sonucunu kaydedin.' : 'Onarım kaydedildikten sonra son kontrol eklenebilir.') : 'Son kontrol kaydı yok.'}</p>}
           </div>}
         </li>
       </ol>

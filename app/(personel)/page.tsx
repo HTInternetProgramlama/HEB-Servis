@@ -11,7 +11,7 @@ import { Icon } from '@/components/icons';
 import { CarImage, Plate, VehicleCell } from '@/components/vehicle-identity';
 import { amountDue, balance, estimateTotals, latestEstimate, resourceName, serviceName, staffName, technicians } from '@/lib/rules';
 import { addDays, fmtDate, fmtTime, isoDay, money, moneyShort, today } from '@/lib/format';
-import type { Job } from '@/lib/types';
+import { inspectionIssue, type Job } from '@/lib/types';
 
 const openStatuses = ['Kabul edildi', 'İnceleniyor', 'Onay bekliyor', 'İşlemde', 'Parça bekliyor', 'Son kontrol', 'Teslime hazır'];
 
@@ -54,7 +54,7 @@ export default function Overview() {
     ...open.filter(j => deliveryInfo(j, now).tone === 'risk').map(j => ({ tone: 'warn' as const, text: <><b>{j.no}</b> teslime {deliveryInfo(j, now).label}, iş hâlâ “{j.status}”</>, href: detailHref('/is-emirleri/detay', j.id) })),
     ...open.filter(j => isUrgent(j) && !overdue(j) && deliveryInfo(j, now).tone !== 'risk' && j.status !== 'Teslime hazır').map(j => ({ tone: 'warn' as const, text: <><PriorityBadge job={j} /> <b>{j.no}</b> acil iş · teslim {fmtDate(j.promisedAt, { day: '2-digit', month: '2-digit' })} {fmtTime(j.promisedAt)}</>, href: detailHref('/is-emirleri/detay', j.id) })),
     ...state.appointments.filter(a => a.status === 'Bekliyor').map(a => ({ tone: 'warn' as const, text: <><b>{a.no}</b> randevu talebi onay bekliyor · {fmtDate(a.date)} {a.time}</>, href: '/randevular?tarih=' + a.date })),
-    ...open.flatMap(j => j.inspections.filter(i => i.result === 'Acil').length && latestEstimate(j)?.status !== 'Onaylandı' ? [{ tone: 'bad' as const, text: <><b>{j.no}</b> acil bulgu var: {j.inspections.find(i => i.result === 'Acil')!.item}</>, href: detailHref('/is-emirleri/detay', j.id) }] : []),
+    ...open.flatMap(j => j.inspections.filter(i => inspectionIssue(i) && i.result === 'Acil').length && latestEstimate(j)?.status !== 'Onaylandı' ? [{ tone: 'bad' as const, text: <><b>{j.no}</b> acil bulgu var: {j.inspections.find(i => inspectionIssue(i) && i.result === 'Acil')!.item}</>, href: detailHref('/is-emirleri/detay', j.id) }] : []),
     ...open.filter(j => j.status === 'Parça bekliyor').map(j => ({ tone: 'warn' as const, text: <><b>{j.no}</b> parça bekliyor</>, href: detailHref('/is-emirleri/detay', j.id) })),
   ];
 

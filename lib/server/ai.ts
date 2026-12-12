@@ -11,7 +11,7 @@ import { maskPersonal } from '../privacy';
 import { isHex, navPages, normalizeBranding, parseThemeRequest, type Branding, type NavHref } from '../branding';
 import { deliveryInfo, isUrgent } from '../delivery';
 import { allowedRoute, guideContext, siteMap } from '../assistant';
-import { inspectionResults, type Actor } from '../types';
+import { inspectionIssue, inspectionResults, type Actor } from '../types';
 import { conversationTurnLimit, entryModes, messageLimit, type ConversationMessage, type EntryMode } from '../ai-conversations';
 import { appendConversation, getConversation, requireConversationMode } from './ai-conversations';
 
@@ -159,7 +159,7 @@ export async function technicalDraft(actor: Actor, jobId: unknown): Promise<Tech
   const job = scoped.jobs.find(j => j.id === jobId);
   const vehicle = job && scoped.vehicles.find(v => v.id === job.vehicleId);
   if (!job || !vehicle) return fail(404, 'İş emri bulunamadı.');
-  const pastItems = scoped.jobs.filter(j => j.vehicleId === vehicle.id && j.id !== job.id).flatMap(j => j.inspections.filter(i => i.result !== 'Uygun').map(i => i.item));
+  const pastItems = scoped.jobs.filter(j => j.vehicleId === vehicle.id && j.id !== job.id).flatMap(j => j.inspections.filter(inspectionIssue).map(i => i.item));
   const names = [state.customers.find(c => c.id === job.customerId)?.name ?? '', ...state.users.map(u => u.name)];
   const input: TechnicalInput = { brand: vehicle.brand, model: vehicle.model, year: vehicle.year, km: job.intake.km, fuel: vehicle.fuel, complaint: job.intake.complaint, pastItems };
   const rules = (notice?: string): TechnicalDraft => ({ ...generateTechnicalDraft(input), causes: [], ai: false, notice });
@@ -325,10 +325,10 @@ async function explain(actor: Actor, jobId: unknown) {
   const vehicle = job && state.vehicles.find(v => v.id === job.vehicleId);
   if (!job || !est || !vehicle) return fail(404, 'Bu iş emrinde teklif bulunamadı.');
   const names = [state.customers.find(c => c.id === job.customerId)?.name ?? '', ...state.users.map(u => u.name)];
-  const findings = job.inspections.filter(i => i.result !== 'Uygun').map(i => `${maskPersonal(i.item, names)} (${i.result})`);
+  const findings = job.inspections.filter(inspectionIssue).map(i => `${maskPersonal(i.item, names)} (${i.result})`);
   const lines = est.lines.map(l => `- ${maskPersonal(l.name, names)} | ${l.kind} | ${TL(lineTotals(l).net)}`);
   const total = estimateTotals(est).total;
-  const templateItem = (l: typeof est.lines[number]) => ({ name: l.name, plain: l.kind === 'İşçilik' ? 'Ustalarımızın bu iş için harcayacağı çalışma süresi.' : 'Aracınıza takılacak yeni parça veya sarf malzemesi.', why: findings.length ? `Muayenede görülen bulgular: ${findings.slice(0, 2).join(', ')}.` : 'Periyodik bakım kapsamında önerilmektedir.', urgency: job.inspections.some(i => i.result === 'Acil') ? 'Yakında' as const : 'Planlı' as const });
+  const templateItem = (l: typeof est.lines[number]) => ({ name: l.name, plain: l.kind === 'İşçilik' ? 'Ustalarımızın bu iş için harcayacağı çalışma süresi.' : 'Aracınıza takılacak yeni parça veya sarf malzemesi.', why: findings.length ? `Muayenede görülen bulgular: ${findings.slice(0, 2).join(', ')}.` : 'Periyodik bakım kapsamında önerilmektedir.', urgency: job.inspections.some(i => inspectionIssue(i) && i.result === 'Acil') ? 'Yakında' as const : 'Planlı' as const });
   const out = await callModel(actor, 'explain', `Araç servisinde teknik teklif kalemlerini, teknik bilgisi olmayan bir araç sahibine açıklıyorsun. Türkçe, sade, dürüst ve kısa yaz.
 Yalnız verilen teklif kalemlerini, verilen adlarıyla açıkla; listede olmayan kalem ekleme. Korkutma, satış baskısı yapma. Aciliyeti yalnız bulgulara göre belirle: güvenlikle ilgili 'Acil' bulgu varsa 'Hemen', 'Takip edilmeli' ise 'Yakında', diğerleri 'Planlı'.`,
     `Araç: ${vehicle.brand} ${vehicle.model} ${vehicle.year}, ${job.intake.km} km\nTeklif kalemleri:\n${lines.join('\n')}\nMuayene bulguları: ${findings.join('; ') || 'yok'}\nTeklif toplamı: ${TL(total)}`, Plain, 2500);

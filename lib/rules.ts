@@ -1,5 +1,6 @@
 import { dayLoad, resourceFree } from './capacity';
 import { validWarrantyDate } from './warranty';
+import { inspectionIssue, inspectionPending, inspectionResults, inspectionShared } from './types';
 import type {
   Actor, Appointment, Channel, CatalogItem, Customer, CustomerNote, Damage, Estimate, EstimateLine, Evaluation,
   Inspection, InspectionRepairStep, InspectionResult, Job, JobPriority, JobStatus, NoteCategory, Payment, PaymentMethod, ReminderResult, Role,
@@ -305,7 +306,7 @@ export function updateDelivery(state: State, actor: Actor, jobId: string, input:
 
 /* ───────────── Kontrol bulguları ───────────── */
 
-export interface InspectionInput { item: string; result: InspectionResult; note: string; customerVisible: boolean; source?: Inspection['source'] }
+export interface InspectionInput { item: string; result: InspectionResult; note: string; actionNote?: string; customerVisible: boolean; source?: Inspection['source'] }
 export function addInspection(state: State, actor: Actor, jobId: string, input: InspectionInput, clock = new Date()): State {
   need(actor, 'inspection.write');
   const job = findJob(state, jobId);
@@ -313,12 +314,35 @@ export function addInspection(state: State, actor: Actor, jobId: string, input: 
   ensure(!['Teslim edildi', 'İptal'].includes(job.status), 'Kapanmış iş emrine bulgu eklenemez.');
   ensure(input.item.trim().length >= 3, 'Kontrol maddesi en az 3 karakter olmalı.');
   ensure(input.note.length <= 600, 'Açıklama en fazla 600 karakter olabilir.');
-  const inspection: Inspection = { id: uid(), item: input.item.trim(), result: input.result, note: input.note.trim(), customerVisible: input.customerVisible, source: input.source ?? 'Teknisyen', by: actor.name, ...stamp(clock) };
+  const pending = input.source === 'Ön değerlendirme';
+  const actionNote = pending ? '' : input.actionNote?.trim();
+  ensure(!actionNote || actionNote.length <= 300, 'İşlem açıklaması en fazla 300 karakter olabilir.');
+  if (pending) {
+    const key = input.item.trim().toLocaleLowerCase('tr-TR');
+    ensure(!job.inspections.some(i => i.item.toLocaleLowerCase('tr-TR') === key), 'Bu kontrol maddesi zaten listede.');
+  }
+  const inspection: Inspection = { id: uid(), item: input.item.trim(), result: input.result, note: input.note.trim(), ...(actionNote ? { actionNote } : {}), customerVisible: !pending && input.customerVisible, source: input.source ?? 'Teknisyen', by: actor.name, ...stamp(clock) };
   return patchJob(state, jobId, j => ({
     ...j, inspections: [...j.inspections, inspection],
-    ...(j.status === 'Kabul edildi' ? { status: 'İnceleniyor' as JobStatus, history: [...j.history, { status: 'İnceleniyor' as JobStatus, at: inspection.at, by: actor.name, note: 'İlk bulgu kaydedildi' }] } : {}),
+    ...(j.status === 'Kabul edildi' ? { status: 'İnceleniyor' as JobStatus, history: [...j.history, { status: 'İnceleniyor' as JobStatus, at: inspection.at, by: actor.name, note: pending ? 'Kontrol listesi oluşturuldu' : 'İlk bulgu kaydedildi' }] } : {}),
   }));
 }
+export function completeInspection(state: State, actor: Actor, jobId: string, inspectionId: string, result: InspectionResult, note: string, action: string, clock = new Date()): State {
+  need(actor, 'inspection.write');
+  const job = findJob(state, jobId);
+  ensure(assigned(actor, job), 'Yalnız size atanan iş emirlerini güncelleyebilirsiniz.');
+  ensure(!['Teslim edildi', 'İptal'].includes(job.status), 'Kapanmış iş emrinde kontrol sonucu kaydedilemez.');
+  const inspection = job.inspections.find(i => i.id === inspectionId);
+  ensure(inspection && inspectionPending(inspection), 'Bu kontrol için bekleyen sonuç bulunamadı.');
+  ensure(inspectionResults.includes(result), 'Geçerli bir kontrol sonucu seçin.');
+  const text = note.trim();
+  ensure(text.length >= 3 && text.length <= 600, 'Ölçüm veya gözlem 3–600 karakter olmalı.');
+  const actionNote = action.trim();
+  ensure(actionNote.length <= 300, 'İşlem açıklaması en fazla 300 karakter olabilir.');
+  const recorded: Inspection = { ...inspection, result, note: text, actionNote: actionNote || undefined, source: 'Teknisyen', customerVisible: false, by: actor.name, ...stamp(clock) };
+  return patchJob(state, jobId, j => ({ ...j, inspections: j.inspections.map(i => i.id === inspectionId ? recorded : i) }));
+}
+
 export function recordInspectionRepair(state: State, actor: Actor, jobId: string, inspectionId: string, step: InspectionRepairStep, note: string, clock = new Date()): State {
   need(actor, 'inspection.write');
   const job = findJob(state, jobId);
@@ -326,7 +350,8 @@ export function recordInspectionRepair(state: State, actor: Actor, jobId: string
   ensure(!['Teslim edildi', 'İptal'].includes(job.status), 'Kapanmış iş emrinde onarım kaydedilemez.');
   const inspection = job.inspections.find(i => i.id === inspectionId);
   if (!inspection) throw new RuleError('Bulgu bulunamadı.');
-  ensure(inspection.result !== 'Uygun', 'Onarım yalnız sorun bulunan bulgulara kaydedilebilir.');
+  ensure(!inspectionPending(inspection), 'Önce teknisyenin kontrol sonucunu kaydedin.');
+  ensure(step === 'verify' || inspectionIssue(inspection), 'Onarım yalnız sorun bulunan bulgulara kaydedilebilir.');
   const text = note.trim();
   ensure(text.length >= 3 && text.length <= 300, 'Açıklama 3–300 karakter olmalı.');
   const event = { note: text, by: actor.name, ...stamp(clock) };
@@ -344,6 +369,8 @@ export function recordInspectionRepair(state: State, actor: Actor, jobId: string
 }
 export function toggleInspectionVisibility(state: State, actor: Actor, jobId: string, inspectionId: string): State {
   need(actor, 'estimate.write');
+  const inspection = findJob(state, jobId).inspections.find(i => i.id === inspectionId);
+  ensure(inspection && !inspectionPending(inspection), 'Yalnız kaydedilmiş kontrol sonuçları paylaşılabilir.');
   return patchJob(state, jobId, j => ({ ...j, inspections: j.inspections.map(i => i.id === inspectionId ? { ...i, customerVisible: !i.customerVisible } : i) }));
 }
 
@@ -660,7 +687,7 @@ export function portalView(state: State, actor: Actor) {
     appointments: state.appointments.filter(a => a.customerId === id),
     jobs: state.jobs.filter(j => j.customerId === id).map(j => ({
       ...j,
-      inspections: j.inspections.filter(i => i.customerVisible),
+      inspections: j.inspections.filter(inspectionShared),
       estimates: j.estimates.filter(e => e.status !== 'Taslak'),
       technicianId: '', advisorId: '',
     })),

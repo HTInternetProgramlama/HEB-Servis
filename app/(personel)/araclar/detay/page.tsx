@@ -8,6 +8,7 @@ import { useApp } from '@/components/store';
 import { Button, Card, Empty, KV, PageHeader, Status } from '@/components/ui';
 import { BrandMark, CarDrawing, Plate } from '@/components/vehicle-identity';
 import { AppointmentForm, VehicleForm } from '@/components/forms';
+import { inspectionIssue } from '@/lib/types';
 import { amountDue, can, serviceName, staffName } from '@/lib/rules';
 import { fmtDate, km, money, today } from '@/lib/format';
 
@@ -23,7 +24,7 @@ function VehicleDetail() {
   if (!v) return <Empty icon="car" title="Araç bulunamadı"><Link href="/araclar">Listeye dön</Link></Empty>;
   const owner = state.customers.find(c => c.id === v.customerId);
   const jobs = state.jobs.filter(j => j.vehicleId === v.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  const findings = jobs.flatMap(j => j.inspections.filter(i => i.result !== 'Uygun').map(i => ({ ...i, job: j })));
+  const findings = jobs.flatMap(j => j.inspections.filter(inspectionIssue).map(i => ({ ...i, job: j })));
   const due = (v.nextServiceDate && v.nextServiceDate <= today()) || (v.nextServiceKm && v.km >= v.nextServiceKm);
 
   return <>
