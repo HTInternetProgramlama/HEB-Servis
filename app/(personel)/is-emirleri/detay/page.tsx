@@ -16,11 +16,11 @@ import { DamageMap, DeliveryForm, EvaluationForm, FuelGauge, LineForm } from '@/
 import { EntryAssistant } from '@/components/entry-assistant';
 import {
   addInspection, allowedMoves, amountDue, amountPaid, approvedEstimate, balance, can, createEstimateDraft, decideEstimate, estimateTotals,
-  latestEstimate, lineTotals, moveJob, reassignJob, removeLine, sendEstimate, serviceName, setEstimateNote, staffName, technicians, toggleInspectionVisibility,
+  latestEstimate, lineTotals, moveJob, reassignJob, recordInspectionRepair, removeLine, sendEstimate, serviceName, setEstimateNote, staffName, technicians, toggleInspectionVisibility,
 } from '@/lib/commands';
 import { generateTechnicalDraft, type Suggestion } from '@/lib/advisor';
 import { fmtDate, fmtDateTime, km, money, qtyText } from '@/lib/format';
-import { inspectionResults, type Channel, type Estimate, type InspectionResult, type Job, type JobStatus } from '@/lib/types';
+import { inspectionResults, type Channel, type Estimate, type Inspection, type InspectionResult, type Job, type JobStatus } from '@/lib/types';
 
 type Tab = 'overview' | 'inspection' | 'estimate' | 'payments' | 'history';
 const flow: JobStatus[] = ['Kabul edildi', 'İnceleniyor', 'Onay bekliyor', 'İşlemde', 'Son kontrol', 'Teslime hazır', 'Teslim edildi'];
@@ -144,15 +144,31 @@ function Overview({ job }: { job: Job }) {
   </div>;
 }
 
+function InspectionRepairDetails({ inspection, onRecord }: { inspection: Inspection; onRecord?: () => void }) {
+  const repair = inspection.repair;
+  const verification = repair?.verification;
+  return <div className="small mt">
+    <span className={`tag ${verification ? 'green' : repair ? 'blue' : 'slate'}`}>
+      {verification ? 'Son kontrolde doğrulandı' : repair ? 'Onarıldı' : 'Onarım kaydı yok'}
+    </span>
+    {repair && <div className="cell-sub"><strong>Onarım:</strong> {repair.note} · {repair.by} · {fmtDateTime(repair.at)}</div>}
+    {verification && <div className="cell-sub"><strong>Son kontrol:</strong> {verification.note} · {verification.by} · {fmtDateTime(verification.at)}</div>}
+    {onRecord && !verification && <div><Button size="sm" variant="link" onClick={onRecord}>{repair ? 'Son kontrolü doğrula' : 'Onarımı kaydet'}</Button></div>}
+  </div>;
+}
+
 function Inspections({ job }: { job: Job }) {
   const { state, actor, run } = useApp();
   const { error, busy, submit } = useFormRunner();
   const [entry, setEntry] = useState({ item: '', note: '', result: '' });
   const [entryVersion, setEntryVersion] = useState(0);
+  const [repairId, setRepairId] = useState<string | null>(null);
   const [draft, setDraft] = useState<(ReturnType<typeof generateTechnicalDraft> & { causes?: string[]; ai?: boolean; notice?: string }) | null>(null);
   const [thinking, setThinking] = useState(false);
   const [picked, setPicked] = useState<Set<number>>(new Set());
   const writable = can(actor, 'inspection.write') && !['Teslim edildi', 'İptal'].includes(job.status);
+  const repairFinding = job.inspections.find(i => i.id === repairId);
+  const repairStep = repairFinding?.repair ? 'verify' : 'repair';
   const vehicle = state.vehicles.find(v => v.id === job.vehicleId)!;
 
   async function makeDraft() {
@@ -179,7 +195,9 @@ function Inspections({ job }: { job: Job }) {
       {job.inspections.length ? <table className="table">
         <thead><tr><th>Kontrol maddesi</th><th>Sonuç</th><th className="hide-sm">Açıklama</th><th className="hide-sm">Kaydeden</th><th>Müşteri</th></tr></thead>
         <tbody>{job.inspections.map(i => <tr key={i.id}>
-          <td><strong>{i.item}</strong><InspectionPhoto id={i.id} hasPhoto={!!i.photoPath} writable={writable} />{i.source === 'Ön değerlendirme' && <small className="cell-sub">Ön değerlendirmeden</small>}</td>
+          <td><strong>{i.item}</strong><InspectionPhoto id={i.id} hasPhoto={!!i.photoPath} writable={writable} />{i.source === 'Ön değerlendirme' && <small className="cell-sub">Ön değerlendirmeden</small>}
+            {i.result !== 'Uygun' && <InspectionRepairDetails inspection={i} onRecord={writable ? () => setRepairId(i.id) : undefined} />}
+          </td>
           <td><Status value={i.result} /></td>
           <td className="hide-sm small">{i.note || '—'}</td>
           <td className="hide-sm small">{i.by}<small className="cell-sub">{fmtDateTime(i.at)}</small></td>
@@ -187,6 +205,14 @@ function Inspections({ job }: { job: Job }) {
         </tr>)}</tbody>
       </table> : <Empty icon="clipboard" title="Henüz bulgu kaydedilmedi" />}
     </Card>
+
+    {writable && repairFinding && !repairFinding.repair?.verification && <ReasonModal
+      title={repairStep === 'repair' ? 'Onarımı kaydet' : 'Son kontrolü doğrula'}
+      label={repairStep === 'repair' ? 'Yapılan onarım' : 'Son kontrolde ne doğrulandı?'}
+      required onClose={() => setRepairId(null)}
+      onSubmit={note => run((s, a) => recordInspectionRepair(s, a, job.id, repairFinding.id, repairStep, note),
+        repairStep === 'repair' ? 'Bulgu onarımı kaydedildi' : 'Bulgu son kontrolde doğrulandı', job.no)}
+    />}
 
     {writable && <Card title="Bulgu ekle">
       <form className="form" onSubmit={e => {

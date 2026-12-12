@@ -88,9 +88,12 @@ export interface Intake {
 
 export const inspectionResults = ['Uygun', 'Takip edilmeli', 'Acil'] as const;
 export type InspectionResult = typeof inspectionResults[number];
+export type InspectionRepairStep = 'repair' | 'verify';
+interface InspectionRepairEntry { note: string; at: string; by: string }
 export interface Inspection {
   id: string; item: string; result: InspectionResult; note: string; customerVisible: boolean;
   photoPath?: string;
+  repair?: InspectionRepairEntry & { verification?: InspectionRepairEntry };
   source: 'Teknisyen' | 'Ön değerlendirme'; at: string; by: string;
 }
 

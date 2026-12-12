@@ -2,7 +2,7 @@ import { dayLoad, resourceFree } from './capacity';
 import { validWarrantyDate } from './warranty';
 import type {
   Actor, Appointment, Channel, CatalogItem, Customer, CustomerNote, Damage, Estimate, EstimateLine, Evaluation,
-  Inspection, InspectionResult, Job, JobPriority, JobStatus, NoteCategory, Payment, PaymentMethod, ReminderResult, Role,
+  Inspection, InspectionRepairStep, InspectionResult, Job, JobPriority, JobStatus, NoteCategory, Payment, PaymentMethod, ReminderResult, Role,
   Settings, State, User, Vehicle, StockItem, StockMovement, TechnicianAward,
 } from './types';
 import { appearanceOptions, type AppearanceKey, isHex, isLogo, LOGO_MAX_CHARS, normalizeBranding } from './branding';
@@ -318,6 +318,29 @@ export function addInspection(state: State, actor: Actor, jobId: string, input: 
     ...j, inspections: [...j.inspections, inspection],
     ...(j.status === 'Kabul edildi' ? { status: 'İnceleniyor' as JobStatus, history: [...j.history, { status: 'İnceleniyor' as JobStatus, at: inspection.at, by: actor.name, note: 'İlk bulgu kaydedildi' }] } : {}),
   }));
+}
+export function recordInspectionRepair(state: State, actor: Actor, jobId: string, inspectionId: string, step: InspectionRepairStep, note: string, clock = new Date()): State {
+  need(actor, 'inspection.write');
+  const job = findJob(state, jobId);
+  ensure(assigned(actor, job), 'Yalnız size atanan iş emirlerini güncelleyebilirsiniz.');
+  ensure(!['Teslim edildi', 'İptal'].includes(job.status), 'Kapanmış iş emrinde onarım kaydedilemez.');
+  const inspection = job.inspections.find(i => i.id === inspectionId);
+  if (!inspection) throw new RuleError('Bulgu bulunamadı.');
+  ensure(inspection.result !== 'Uygun', 'Onarım yalnız sorun bulunan bulgulara kaydedilebilir.');
+  const text = note.trim();
+  ensure(text.length >= 3 && text.length <= 300, 'Açıklama 3–300 karakter olmalı.');
+  const event = { note: text, by: actor.name, ...stamp(clock) };
+  const current = inspection.repair;
+  let repair: NonNullable<Inspection['repair']>;
+  if (step === 'repair') {
+    ensure(!current, 'Bu bulgunun onarımı zaten kaydedilmiş.');
+    repair = event;
+  } else {
+    if (!current) throw new RuleError('Son kontrol için önce onarımı kaydedin.');
+    ensure(!current.verification, 'Bu onarım son kontrolde zaten doğrulanmış.');
+    repair = { ...current, verification: event };
+  }
+  return patchJob(state, jobId, j => ({ ...j, inspections: j.inspections.map(i => i.id === inspectionId ? { ...i, repair } : i) }));
 }
 export function toggleInspectionVisibility(state: State, actor: Actor, jobId: string, inspectionId: string): State {
   need(actor, 'estimate.write');

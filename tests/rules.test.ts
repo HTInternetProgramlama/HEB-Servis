@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { seed } from '../lib/seed';
 import {
   addCustomer, addInspection, addNote, addVehicle, allowedMoves, amountDue, balance, confirmAppointment, createEstimateDraft, decideEstimate,
-  deliverJob, estimateTotals, evaluateVisit, lineTotals, moveJob, openJob, portalView, recordPayment, requestAppointment, sendEstimate,
+  deliverJob, estimateTotals, evaluateVisit, lineTotals, moveJob, openJob, portalView, recordInspectionRepair, recordPayment, requestAppointment, sendEstimate,
   setAppointmentStatus, updateCustomer, upsertLine, can,
 } from '../lib/rules';
 import { generateTechnicalDraft } from '../lib/advisor';
@@ -31,6 +31,27 @@ function withSentEstimate() {
   s = sendEstimate(s, advisor, id, clock);
   return { s, id };
 }
+
+test('bulgu onarımı ve son kontrol ayrı kaydedilir, ilk sonuç korunur', () => {
+  const { s, id } = withSentEstimate();
+  const initial = s.jobs[0].inspections[0];
+  const repair = (state: State, actor = tech) => recordInspectionRepair(state, actor, id, initial.id, 'repair', 'Ön balatalar değiştirildi', clock);
+  const checkedAt = new Date('2099-01-05T08:00:00Z');
+  const verify = (state: State) => recordInspectionRepair(state, advisor, id, initial.id, 'verify', 'Kontrolde ses tekrarlanmadı', checkedAt);
+  assert.throws(() => verify(s), /önce onarımı/);
+  assert.throws(() => repair(s, otherTech), /atanan/);
+  const repaired = repair(s);
+  assert.throws(() => repair(repaired), /zaten/);
+  const checked = verify(repaired);
+  assert.throws(() => verify(checked), /zaten/);
+  assert.deepEqual(checked.jobs[0].inspections[0], {
+    ...initial,
+    repair: {
+      note: 'Ön balatalar değiştirildi', at: clock.toISOString(), by: tech.name,
+      verification: { note: 'Kontrolde ses tekrarlanmadı', at: checkedAt.toISOString(), by: advisor.name },
+    },
+  });
+});
 
 test('BK-01: aynı alan ve çakışan saatte yalnız bir randevu onaylanır; farklı alan ve bitişik saat serbesttir', () => {
   let s = requestAppointment(base(), advisor, slot, clock);

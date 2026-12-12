@@ -42,6 +42,7 @@ const specs: Record<Command['name'], Check[]> = {
   updateDelivery: [str, object({ promisedAt: str, priority: one('Normal', 'Acil'), reason: str })],
   moveJob: [str, statuses, optional(str)], reassignJob: [str, str],
   addInspection: [str, object({ item: str, result: one('Uygun', 'Takip edilmeli', 'Acil'), note: str, customerVisible: bool, source: optional(one('Teknisyen', 'Ön değerlendirme')) })],
+  recordInspectionRepair: [str, str, one('repair', 'verify'), str],
   toggleInspectionVisibility: [str, str], createEstimateDraft: [str],
   upsertLine: [str, object({ kind, code: str, name: str, unit: str, qty: num, unitPrice: num, discountPct: num }), optional(str)],
   removeLine: [str, str], setEstimateNote: [str, str], sendEstimate: [str],

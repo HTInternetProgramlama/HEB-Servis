@@ -66,7 +66,10 @@ function ServiceForm() {
       <section><h2>Müşteri talebi</h2><p>{job.intake.complaint}</p>
         <p className="small"><b>Kabulde mevcut hasarlar:</b> {job.intake.damages.length ? job.intake.damages.map(d => `${d.area} – ${d.kind}${d.note ? ` (${d.note})` : ''}`).join('; ') : 'Yok'}. <b>Hizmet:</b> {serviceName(state, job.serviceId)}. <b>Teknisyen:</b> {staffName(state, job.technicianId)}.</p></section>
       {job.inspections.some(i => i.customerVisible) && <section><h2>Kontrol sonuçları</h2><table className="sheet-table"><thead><tr><th>Kontrol</th><th>Sonuç</th><th>Açıklama</th></tr></thead>
-        <tbody>{job.inspections.filter(i => i.customerVisible).map(i => <tr key={i.id}><td>{i.item}</td><td>{i.result}</td><td>{i.note}</td></tr>)}</tbody></table></section>}
+        <tbody>{job.inspections.filter(i => i.customerVisible).map(i => <tr key={i.id}><td>{i.item}</td><td>{i.result}</td><td>{i.note}
+          {i.repair && <div><strong>Onarıldı:</strong> {i.repair.note}</div>}
+          {i.repair?.verification && <div><strong>Son kontrolde doğrulandı:</strong> {i.repair.verification.note}</div>}
+        </td></tr>)}</tbody></table></section>}
       {e && t && <section><h2>Yapılan işlemler ve ücretler <small>(teklif v{e.version} · {e.status}{e.decision ? ` · ${e.decision.channel} ${fmtDate(e.decision.at)}` : ''})</small></h2>
         <table className="sheet-table"><thead><tr><th>Kod</th><th>Açıklama</th><th>Tür</th><th className="num">Miktar</th><th className="num">Birim fiyat</th><th className="num">İnd.</th><th className="num">Tutar</th></tr></thead>
           <tbody>{e.lines.map(l => <tr key={l.id}><td>{l.code}</td><td>{l.name}</td><td>{l.kind}</td><td className="num">{qtyText(l.qty)} {l.unit}</td><td className="num">{money(l.unitPrice)}</td><td className="num">{l.discountPct ? `%${l.discountPct}` : ''}</td><td className="num">{money(lineTotals(l).net)}</td></tr>)}</tbody></table>

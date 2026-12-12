@@ -46,7 +46,8 @@ function PortalJob() {
   const currentStage = stage[job.status] ?? -1;
   const phone = state.settings.company.phone;
   const checks = job.inspections.filter(i => i.result === 'Uygun').length;
-  const attention = job.inspections.filter(i => i.result !== 'Uygun').length;
+  const resolved = job.inspections.filter(i => i.repair?.verification).length;
+  const attention = job.inspections.length - checks - resolved;
 
   return <div className={styles.page}>
     <Link href="/portal" className="back-link"><Icon name="left" size={14} />Araçlarım ve servis</Link>
@@ -56,7 +57,7 @@ function PortalJob() {
     </section>
     <section className={styles.progress} aria-label="Servis aşamaları"><div className={styles.progressHeading}><h2>Aracınız hangi aşamada?</h2><span>{job.status === 'Teslim edildi' ? `Teslim edildi · ${fmtDateTime(job.deliveredAt)}` : job.status === 'İptal' ? 'İptal edilen kayıt' : `Planlanan teslim · ${fmtDateTime(job.promisedAt)}`}</span></div><ol>{progressLabels.map((label, i) => <li key={label} className={i < currentStage ? styles.complete : i === currentStage ? styles.current : ''} aria-current={i === currentStage ? 'step' : undefined}><span>{i < currentStage || job.status === 'Teslim edildi' ? <Icon name="check" size={17} /> : i + 1}</span><strong>{label}</strong></li>)}</ol>{(() => { const d = deliveryInfo(job); const upd = job.history.filter(h => h.note.startsWith('Tahmini teslim')).at(-1); return <>{d.tone === 'late' && <p className={styles.delayNote}><Icon name="clock" size={16} />Aracınız planlanan saatten geç hazırlanıyor. Gecikme için özür dileriz; servisimiz yeni saati size bildirecek.</p>}{upd && <p className={styles.delayNote}><Icon name="calendar" size={16} />Teslim zamanı güncellendi ({fmtDateTime(upd.at)}): {upd.note.replace(/^Tahmini teslim [^·]+·?\s*/, '') || 'yeni saat yukarıda yazıyor.'}</p>}{d.tone !== 'late' && !upd && <p>Tahmini teslim zamanı işin durumuna göre güncellenebilir.</p>}</>; })()}</section>
     <CustomerThanks jobId={job.id} />
-    <div className={styles.summary}><div><Icon name="clipboard" size={20} /><span>Paylaşılan kontrol<strong>{job.inspections.length}</strong><small>{checks} uygun · {attention} takip / işlem önerisi</small></span></div><div><Icon name="receipt" size={20} /><span>Onaylı işlem tutarı<strong>{money(amountDue(job))}</strong><small>{e?.status === 'Gönderildi' ? 'Ayrıca kararınızı bekleyen bir teklif var' : 'Onaylanan servis işlemleriniz'}</small></span></div><div><Icon name="wallet" size={20} /><span>Kalan ödeme<strong>{money(Math.max(0, balance(job)))}</strong><small>Kaydedilen ödeme {money(amountPaid(job))}</small></span></div></div>
+    <div className={styles.summary}><div><Icon name="clipboard" size={20} /><span>Paylaşılan kontrol<strong>{job.inspections.length}</strong><small>{checks} uygun · {attention} takip / işlem{resolved ? ` · ${resolved} doğrulandı` : ''}</small></span></div><div><Icon name="receipt" size={20} /><span>Onaylı işlem tutarı<strong>{money(amountDue(job))}</strong><small>{e?.status === 'Gönderildi' ? 'Ayrıca kararınızı bekleyen bir teklif var' : 'Onaylanan servis işlemleriniz'}</small></span></div><div><Icon name="wallet" size={20} /><span>Kalan ödeme<strong>{money(Math.max(0, balance(job)))}</strong><small>Kaydedilen ödeme {money(amountPaid(job))}</small></span></div></div>
 
     {e && t && <Card title={`Teklif · sürüm ${e.version}`} sub={e.sentAt ? `Gönderim ${fmtDateTime(e.sentAt)}` : undefined} className={e.status === 'Gönderildi' ? 'attention' : ''} flush>
       {e.note && <p className="quote pad">{e.note}</p>}
@@ -76,7 +77,10 @@ function PortalJob() {
 
     <div className="grid-main">
       <Card title="Kontrol sonuçları" sub="Teknisyenin sizinle paylaştığı bulgular" flush>
-        {job.inspections.length ? <ul className="finding-list">{job.inspections.map(i => <li key={i.id}><Status value={i.result} /><div><strong>{i.item}</strong><InspectionPhoto id={i.id} hasPhoto={!!i.photoPath} />{i.note && <p>{i.note}</p>}</div></li>)}</ul> : <Empty icon="clipboard" title="Henüz paylaşılan bulgu yok" />}
+        {job.inspections.length ? <ul className="finding-list">{job.inspections.map(i => <li key={i.id}><Status value={i.result} /><div><strong>{i.item}</strong><InspectionPhoto id={i.id} hasPhoto={!!i.photoPath} />{i.note && <p>{i.note}</p>}
+          {i.repair && <p><strong>Onarıldı:</strong> {i.repair.note}</p>}
+          {i.repair?.verification && <p><strong>Son kontrolde doğrulandı:</strong> {i.repair.verification.note}</p>}
+        </div></li>)}</ul> : <Empty icon="clipboard" title="Henüz paylaşılan bulgu yok" />}
       </Card>
       <Card title="Ödeme özeti">
         <dl className="sum">
