@@ -5,6 +5,7 @@ import { Button, Field, FormError, Modal, useFormRunner } from './ui';
 import { Icon } from './icons';
 import { DamageMap } from './car-art';
 import { EntryAssistant } from './entry-assistant';
+import { VehicleFields } from './vehicle-fields';
 import {
   registerCustomerWithVehicle, addCustomer, addNote, addVehicle, balance, deliverJob, evaluateCustomer, evaluateVisit, openJob, recordPayment, requestAppointment,
   rescheduleAppointment, suggestedNextService, technicians, updateCustomer, updateVehicle, upsertLine, type CustomerInput, type VehicleInput,
@@ -39,7 +40,7 @@ export function CustomerForm({ open, onClose, customer, onSaved }: { open: boole
         <Field label="İletişim tercihi"><select name="preference" defaultValue={customer?.preference ?? 'Telefon'}><option>Telefon</option><option>SMS</option><option>E-posta</option></select></Field>
         <Field label="Adres" wide><textarea name="address" rows={2} maxLength={300} defaultValue={customer?.address} /></Field>
       </div>
-      {!customer && <section><label className="check"><input type="checkbox" checked={withVehicle} onChange={e=>setWithVehicle(e.target.checked)} /> Aracını da şimdi ekle</label>{withVehicle && <div className="grid-3 mt"><VehicleFields /></div>}</section>}
+      {!customer && <section><label className="check"><input type="checkbox" checked={withVehicle} onChange={e=>setWithVehicle(e.target.checked)} /> Aracını da şimdi ekle</label>{withVehicle && <div className="grid-3 mt"><VehicleFields assist /></div>}</section>}
       <label className="check"><input type="checkbox" name="consent" defaultChecked={customer?.consent} /> KVKK aydınlatma metni müşteriye iletildi ve açık rıza alındı.</label>
       <div className="form-actions"><Button onClick={onClose}>Vazgeç</Button><button className="btn primary" disabled={busy}>{busy ? 'Kaydediliyor…' : 'Kaydet'}</button></div>
     </form>
@@ -49,18 +50,6 @@ export function CustomerForm({ open, onClose, customer, onSaved }: { open: boole
 function vehicleFromForm(f: FormData): Omit<VehicleInput, 'customerId'> {
  return { plate: str(f,'plate'), brand: str(f,'brand'), model: str(f,'model'), year: Number(str(f,'year')), km: Number(str(f,'km')), vin: str(f,'vin').trim(), fuel: str(f,'fuel') as Vehicle['fuel'], transmission: str(f,'transmission') as Vehicle['transmission'], color: str(f,'color'), warrantyUntil: str(f,'warrantyUntil') || undefined, warrantyKm: str(f,'warrantyKm') === '' ? undefined : Number(str(f,'warrantyKm')) };
 }
-function VehicleFields({ vehicle }: { vehicle?: Vehicle }) { return <>        <Field label="Plaka"><input name="plate" required maxLength={12} placeholder="58 ABC 123" defaultValue={vehicle?.plate} className="mono upper" /></Field>
-        <Field label="Marka"><input name="brand" required maxLength={40} defaultValue={vehicle?.brand} list="brands" /></Field>
-        <Field label="Model"><input name="model" required maxLength={40} defaultValue={vehicle?.model} /></Field>
-        <Field label="Model yılı"><input name="year" type="number" min={1950} max={new Date().getFullYear() + 1} required defaultValue={vehicle?.year ?? new Date().getFullYear() - 3} /></Field>
-        <Field label="Kilometre"><input name="km" type="number" min={0} required defaultValue={vehicle?.km ?? 0} /></Field>
-        <Field label="Yakıt"><select name="fuel" defaultValue={vehicle?.fuel ?? 'Benzin'}>{['Benzin', 'Dizel', 'Hibrit', 'Elektrik', 'LPG'].map(x => <option key={x}>{x}</option>)}</select></Field>
-        <Field label="Vites"><select name="transmission" defaultValue={vehicle?.transmission ?? 'Manuel'}><option>Manuel</option><option>Otomatik</option></select></Field>
-        <Field label="Renk"><input name="color" maxLength={30} defaultValue={vehicle?.color} /></Field>
-        <Field label="Şasi no (VIN)" hint="17 karakter; ruhsattan" wide><input name="vin" maxLength={17} defaultValue={vehicle?.vin} className="mono upper" /></Field>
-        <Field label="Garanti bitiş tarihi"><input name="warrantyUntil" type="date" defaultValue={vehicle?.warrantyUntil} /></Field>
-        <Field label="Garanti kilometresi"><input name="warrantyKm" type="number" min={0} max={2147483647} defaultValue={vehicle?.warrantyKm} placeholder="Belirtilmedi" /></Field></>; }
-
 /* ───────── Araç ───────── */
 export function VehicleForm({ open, onClose, vehicle, customerId }: { open: boolean; onClose: () => void; vehicle?: Vehicle; customerId?: string }) {
   const { state, run } = useApp();
@@ -74,9 +63,8 @@ export function VehicleForm({ open, onClose, vehicle, customerId }: { open: bool
       <FormError error={error} />
       <div className="grid-3">
         <Field label="Araç sahibi" wide><select name="customerId" defaultValue={vehicle?.customerId ?? customerId ?? ''} required><option value="" disabled>Müşteri seçin</option>{state.customers.map(c => <option key={c.id} value={c.id}>{c.name} · {c.no}</option>)}</select></Field>
-        <VehicleFields vehicle={vehicle} />
+        <VehicleFields vehicle={vehicle} assist={!vehicle} />
       </div>
-      <datalist id="brands">{['Volkswagen', 'Renault', 'Fiat', 'Ford', 'Toyota', 'Hyundai', 'Peugeot', 'Dacia', 'Opel', 'Citroën', 'Skoda', 'Honda', 'BMW', 'Mercedes-Benz', 'Audi'].map(b => <option key={b} value={b} />)}</datalist>
       <div className="form-actions"><Button onClick={onClose}>Vazgeç</Button><button className="btn primary" disabled={busy}>{busy ? 'Kaydediliyor…' : 'Kaydet'}</button></div>
     </form>
   </Modal>;
