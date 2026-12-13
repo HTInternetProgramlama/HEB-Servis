@@ -2,6 +2,7 @@
 import { detailHref } from '@/lib/routes';
 import { InspectionPhoto } from '@/components/inspection-photo';
 import { InspectionRepairs } from '@/components/inspection-repairs';
+import { CallHistory } from '@/components/call-history';
 import { Suspense, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams, useRouter } from 'next/navigation';
@@ -96,6 +97,11 @@ function JobDetail() {
           <KV cols={1} items={[['Ad / unvan', can(actor, 'customer.write') ? <Link href={detailHref('/musteriler/detay', customer.id)}>{customer.name}</Link> : customer.name], ['Telefon', <a key="p" href={`tel:${customer.phone.replace(/\s/g, '')}`}>{customer.phone}</a>], ['İletişim tercihi', customer.preference]]} />
           {can(actor, 'note.read') && state.notes.filter(n => n.customerId === customer.id).slice(-2).map(n => <div key={n.id} className="inner-note"><Icon name="lock" size={12} /><div><b>{n.category}</b> {n.text}</div></div>)}
         </Card>
+        {can(actor, 'reminder.write') && <Card title="Arama geçmişi" sub="Bu müşteri ve araç için">
+          <CallHistory calls={state.reminders.filter(call =>
+            call.vehicleId === job.vehicleId && call.customerId === job.customerId
+          ).reverse()} showContext />
+        </Card>}
         <Card title="Sorumlular">
           <KV cols={1} items={[['Servis danışmanı', staffName(state, job.advisorId)], ['Teknisyen', can(actor, 'job.create') && !['Teslim edildi', 'İptal'].includes(job.status)
             ? <select key="t" className="select sm" value={job.technicianId} onChange={e => run((s, a) => reassignJob(s, a, job.id, e.target.value), `${job.no} teknisyeni ${staffName(state, e.target.value)} olarak değiştirildi`, job.no)}>{technicians(state).map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
