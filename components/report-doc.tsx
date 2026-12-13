@@ -1,4 +1,5 @@
 import { Logo } from './shell';
+import styles from './report-doc.module.css';
 import { Delta, Donut, HBars, TrendChart } from './charts';
 import { delta, reportKinds, type Report, type ReportKind } from '@/lib/report';
 import { fmtDate, fmtDateTime, fmtTime, money, moneyShort, plateText } from '@/lib/format';
@@ -50,7 +51,7 @@ export function ReportDoc({ kind, r, state, by }: { kind: ReportKind; r: Report;
         <h2>Günlük eğilim <small><i className="sw bar" />işlem tutarı <i className="sw line" />tahsilat</small></h2>
         <TrendChart data={r.daily} />
       </section>
-      <div className="rp-cols">
+      <div className={`rp-cols ${styles.revenueColumns}`}>
         <section className="rp-section">
           <h2>Gelir kırılımı</h2>
           <Donut data={[{ label: 'Parça', value: cur.parts }, { label: 'İşçilik', value: cur.labor }]} center={moneyShort(cur.parts + cur.labor)} sub="KDV hariç" size={128} />
@@ -62,7 +63,7 @@ export function ReportDoc({ kind, r, state, by }: { kind: ReportKind; r: Report;
             <tr className="total"><td>Toplam</td><td className="num">{money(cur.revenue)}</td></tr>
           </tbody></table>
         </section>
-        <section className="rp-section">
+        <section className={`rp-section ${styles.serviceBreakdown}`}>
           <h2>Hizmet türüne göre</h2>
           {r.byService.length ? <HBars data={r.byService.map(s => ({ label: s.label, value: s.value, note: `${s.count} iş emri` }))} format={moneyShort} /> : <p className="rp-empty">Bu dönemde teslim yok.</p>}
         </section>
