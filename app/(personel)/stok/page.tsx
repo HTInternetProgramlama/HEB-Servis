@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import Link from 'next/link';
 import { useApp } from '@/components/store';
 import { Button, Card, Empty, Field, FormError, Modal, PageHeader, Search, Stat, useFormRunner } from '@/components/ui';
@@ -17,22 +17,35 @@ export default function StockPage() {
   const [editing, setEditing] = useState<StockItem | 'new' | null>(null);
   const [movement, setMovement] = useState<StockItem | null>(null);
   const [historyItem, setHistoryItem] = useState('');
+  const historySection = useRef<HTMLElement>(null);
   if (!can(actor, 'stock.read')) return <Empty title="Stok kayıtlarını görme yetkiniz yok" />;
   const items = state.stockItems ?? [];
   const low = lowStockItems(state);
   const rows = items.filter(i => (!lowOnly || low.some(x => x.id === i.id)) && fold(`${i.code} ${i.name}`).includes(fold(q)));
   const movements = (state.stockMovements ?? []).filter(m => !historyItem || m.itemId === historyItem).slice().reverse();
+  function showStockHistory(itemId: string) {
+    setHistoryItem(itemId);
+    requestAnimationFrame(() => {
+      const target = historySection.current;
+      if (!target) return;
+      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: 'start', behavior: reducedMotion ? 'instant' : 'smooth' });
+    });
+  }
   return <div className={styles.operations}>
     <PageHeader title="Stok takibi" sub="Parça ve sarf malzemesi stokları" actions={can(actor, 'stock.write') && <Button variant="primary" icon="plus" onClick={() => setEditing('new')}>Stok kartı ekle</Button>} />
     <div className="stats"><Stat label="Stok kartı" value={items.filter(i => i.active).length} /><Stat label="Düşük stok" value={low.length} foot="Minimum seviyede veya altında" tone={low.length ? 'bad' : undefined} /><Stat label="Kayıtlı hareket" value={(state.stockMovements ?? []).length} /></div>
     <div className="toolbar"><label><input type="checkbox" checked={lowOnly} onChange={e => setLowOnly(e.target.checked)} /> Yalnız düşük stok</label><Search value={q} onChange={setQ} placeholder="Stok kodu veya parça adı" /></div>
     <Card title="Stok kartları" flush>{rows.length ? <div className="table-wrap"><table className="table"><thead><tr><th>Kod / ad</th><th className="num">Mevcut</th><th className="num">Minimum</th><th>Durum</th><th>İşlemler</th></tr></thead><tbody>{rows.map(i => {
       const current = stockBalance(state, i.id);
-      return <tr key={i.id}><td><strong>{i.name}</strong><small className="cell-sub mono">{i.code}</small></td><td className={'num ' + (i.active && current <= i.minimum ? 'text-bad strong' : '')}>{quantity(current)} {i.unit}</td><td className="num">{quantity(i.minimum)} {i.unit}</td><td>{!i.active ? 'Pasif' : current <= i.minimum ? <span className="tag red">Düşük stok</span> : <span className="tag green">Yeterli</span>}</td><td><div className="btn-row"><Button size="sm" onClick={() => setHistoryItem(i.id)}>Hareketler</Button>{can(actor, 'stock.write') && <><Button size="sm" onClick={() => setEditing(i)}>Düzenle</Button>{i.active && <Button size="sm" onClick={() => setMovement(i)}>Giriş / çıkış</Button>}</>}</div></td></tr>;
+      return <tr key={i.id}><td><strong>{i.name}</strong><small className="cell-sub mono">{i.code}</small></td><td className={'num ' + (i.active && current <= i.minimum ? 'text-bad strong' : '')}>{quantity(current)} {i.unit}</td><td className="num">{quantity(i.minimum)} {i.unit}</td><td>{!i.active ? 'Pasif' : current <= i.minimum ? <span className="tag red">Düşük stok</span> : <span className="tag green">Yeterli</span>}</td><td><div className="btn-row"><Button size="sm" aria-controls="stock-history" onClick={() => showStockHistory(i.id)}>Hareketler</Button>{can(actor, 'stock.write') && <><Button size="sm" onClick={() => setEditing(i)}>Düzenle</Button>{i.active && <Button size="sm" onClick={() => setMovement(i)}>Giriş / çıkış</Button>}</>}</div></td></tr>;
     })}</tbody></table></div> : <Empty title="Stok kartı bulunamadı">Yeni kart açıp giriş hareketiyle başlangıç stokunu kaydedin.</Empty>}</Card>
+    <section id="stock-history" aria-label="Stok hareketleri" ref={historySection} tabIndex={-1} style={{ scrollMarginTop: 76 }}>
     <Card title="Stok hareketleri" sub="Hareketler korunur. Düzeltme için gerekçeli ters hareket girin." actions={<select className="select" aria-label="Hareketleri stok kartına göre filtrele" value={historyItem} onChange={e => setHistoryItem(e.target.value)}><option value="">Tüm stoklar</option>{items.map(i => <option key={i.id} value={i.id}>{i.code} · {i.name}</option>)}</select>} flush>
       {movements.length ? <div className="table-wrap"><table className="table"><thead><tr><th>Tarih / personel</th><th>Stok</th><th>Hareket</th><th className="num">Miktar</th><th>Gerekçe / iş emri</th></tr></thead><tbody>{movements.map(m => { const i = items.find(i => i.id === m.itemId); return <tr key={m.id}><td>{fmtDateTime(m.at)}<small className="cell-sub">{m.by}</small></td><td>{i?.name}<small className="cell-sub mono">{i?.code}</small></td><td><span className={'tag ' + (m.kind === 'Giriş' ? 'green' : 'amber')}>{m.kind}</span></td><td className="num">{quantity(m.quantity)} {i?.unit}</td><td>{m.reason}{m.jobId && <small className="cell-sub"><Link href={detailHref('/is-emirleri/detay', m.jobId)}>{state.jobs.find(j => j.id === m.jobId)?.no}</Link></small>}</td></tr>; })}</tbody></table></div> : <Empty title="Henüz stok hareketi yok" />}
     </Card>
+    </section>
     {editing && <StockCardForm key={editing === 'new' ? 'new' : editing.id} item={editing === 'new' ? undefined : editing} onClose={() => setEditing(null)} />}
     {movement && <MovementForm item={movement} onClose={() => setMovement(null)} />}
   </div>;
