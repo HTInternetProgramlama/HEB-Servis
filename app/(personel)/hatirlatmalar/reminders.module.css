@@ -1,0 +1,32 @@
+.container { container-type: inline-size; }
+table.table { table-layout: fixed; }
+.table th:nth-child(1) { width: 27%; }
+.table th:nth-child(2) { width: 17%; }
+.table th:nth-child(3) { width: 18%; }
+.table th:last-child { width: 15rem; text-align: right; }
+.table td { overflow-wrap: anywhere; }
+.table td :global(.cell-sub),
+.table .vehicle :global(.vehicle-cell strong),
+.table .vehicle :global(.vehicle-cell small) { white-space: normal; }
+.vehicle :global(.vehicle-cell) > div { min-width: 0; }
+.vehicle :global(.vehicle-sub) { flex-wrap: wrap; }
+.buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.mobileLabel { display: none; }
+
+@container (width < 1050px) {
+  .table th:last-child { width: 8.75rem; }
+  .table td, .table th { padding-inline: 10px; }
+  .vehicle :global(.car-thumb) { display: none; }
+}
+
+@container (width < 680px) {
+  table.table, .table tbody { display: block; }
+  .table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .table tbody tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; padding: 14px; border-bottom: 1px solid var(--line); }
+  .table tbody tr:last-child { border-bottom: 0; }
+  .table tbody td { display: block; padding: 0; border: 0; }
+  .vehicle, .contact, .actions { grid-column: 1 / -1; }
+  .vehicle :global(.car-thumb) { display: block; width: 52px; }
+  .mobileLabel { display: block; margin-bottom: 3px; color: var(--muted); font-size: 12px; }
+  .buttons { justify-content: flex-start; }
+}
