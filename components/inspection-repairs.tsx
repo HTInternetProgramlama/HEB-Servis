@@ -9,10 +9,11 @@ import { useApp } from './store';
 import { Button, Card, Empty, Field, FormError, Status, useFormRunner } from './ui';
 import styles from './inspection-repairs.module.css';
 
-export function InspectionRepairs({ job, selectedId, onSelect }: {
+export function InspectionRepairs({ job, selectedId, onSelect, onOpenChecklist }: {
   job: Job;
   selectedId: string | null;
   onSelect: (id: string) => void;
+  onOpenChecklist: () => void;
 }) {
   const { actor } = useApp();
   const findings = job.inspections.filter(inspection => inspectionIssue(inspection) || inspection.repair);
@@ -20,9 +21,13 @@ export function InspectionRepairs({ job, selectedId, onSelect }: {
     ?? findings.find(inspection => !inspection.repair?.verification) ?? findings[0];
   const writable = can(actor, 'inspection.write') && !['Teslim edildi', 'İptal'].includes(job.status);
 
-  if (!selected) return <Card title="Onarım ve son kontrol"><Empty icon="wrench" title="Onarıma uygun bulgu yok">
-    Teknisyen sonuç girdikten sonra takip veya müdahale gerektiren bulgular burada görünür.
-  </Empty></Card>;
+  if (!selected) {
+    const pending = job.inspections.filter(inspectionPending).length;
+    return <Card title="Onarım ve son kontrol"><Empty icon="wrench" title={pending ? `${pending} kontrol sonucu bekleniyor` : 'Onarıma uygun bulgu yok'}>
+      Takip veya müdahale gerektiren bir muayene sonucu kaydedildiğinde onarımı burada girebilirsiniz.
+      <div className="mt"><Button size="sm" onClick={onOpenChecklist}>Kontrol listesine git</Button></div>
+    </Empty></Card>;
+  }
 
   return <div className={styles.layout}>
     <Card title="Onarım ve takip" sub="Muayene bulguları ve kaydedilen onarımlar" flush>

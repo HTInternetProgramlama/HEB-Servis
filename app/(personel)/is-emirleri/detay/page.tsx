@@ -1,5 +1,6 @@
 'use client';
 import { detailHref } from '@/lib/routes';
+import styles from './inspection-list.module.css';
 import { InspectionPhoto } from '@/components/inspection-photo';
 import { InspectionRepairs } from '@/components/inspection-repairs';
 import { CallHistory } from '@/components/call-history';
@@ -80,7 +81,7 @@ function JobDetail() {
         ]} />
         {tab === 'overview' && <Overview job={job} />}
         {tab === 'inspection' && <Inspections key={job.id} job={job} onOpenRepair={inspectionId => { setRepairId(inspectionId); setTab('repair'); }} />}
-        {tab === 'repair' && <InspectionRepairs key={job.id} job={job} selectedId={repairId} onSelect={setRepairId} />}
+        {tab === 'repair' && <InspectionRepairs key={job.id} job={job} selectedId={repairId} onSelect={setRepairId} onOpenChecklist={() => setTab('inspection')} />}
         {tab === 'estimate' && <EstimatePanel job={job} />}
         {tab === 'payments' && showMoney && <Payments job={job} onAdd={() => setModal('payment')} />}
         {tab === 'history' && <Card flush><ol className="timeline">{[...job.history].reverse().map((h, i) => <li key={i}><Status value={h.status} /><div><strong>{h.by}</strong>{h.note && <p>{h.note}</p>}</div><time>{fmtDateTime(h.at)}</time></li>)}</ol></Card>}
@@ -205,18 +206,19 @@ function Inspections({ job, onOpenRepair }: { job: Job; onOpenRepair: (inspectio
 
   return <div className="stack">
     <Card title="Kontrol listesi" sub={`${job.inspections.length - pendingCount} sonuç kaydedildi · ${pendingCount} kontrol bekliyor`} flush>
-      {job.inspections.length ? <div className="table-wrap"><table className="table">
+      {job.inspections.length ? <div className="table-wrap"><table className={`table ${styles.checklist}`}>
         <thead><tr><th>Kontrol maddesi</th><th>Muayene sonucu</th><th>İşlem durumu</th><th>Müşteri</th></tr></thead>
         <tbody>{job.inspections.map(i => {
           const pending = inspectionPending(i);
           return <tr key={i.id}>
-          <td><strong>{i.item}</strong><InspectionPhoto id={i.id} hasPhoto={!!i.photoPath} writable={writable} />
+          <td><strong>{i.item}</strong>
+            <div className={styles.rowActions}>
+              {pending && writable && <Button size="sm" variant="primary" onClick={() => setRecordingId(i.id)}>Sonuç kaydet</Button>}
+              <InspectionPhoto id={i.id} hasPhoto={!!i.photoPath} writable={writable} />
+            </div>
             {pending && <small className="cell-sub">{suggestionPriority[i.result]}{i.note && ` · ${i.note}`}</small>}
           </td>
-          <td>{pending ? <>
-            <Status value="Kontrol bekliyor" />
-            {writable && <div><Button size="sm" variant="link" onClick={() => setRecordingId(i.id)}>Sonuç kaydet</Button></div>}
-          </> : <>
+          <td>{pending ? <Status value="Kontrol bekliyor" /> : <>
             <Status value={i.result} />
             {i.note && <small className="cell-sub">{i.note}</small>}
             <small className="cell-sub">{i.by} · {fmtDateTime(i.at)}</small>

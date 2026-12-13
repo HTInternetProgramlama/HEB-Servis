@@ -1,0 +1,8 @@
+table.checklist { table-layout: fixed; min-width: 600px; }
+.checklist th:first-child { width: 43%; }
+.checklist th:nth-child(2) { width: 21%; }
+.checklist th:nth-child(3) { width: 23%; }
+.checklist td { overflow-wrap: anywhere; vertical-align: top; }
+.checklist td :global(.cell-sub) { white-space: normal; }
+.checklist td :global(.tag) { white-space: normal; }
+.rowActions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-block: 6px; }
