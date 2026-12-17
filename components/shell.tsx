@@ -57,9 +57,10 @@ export function StaffShell({ children }: { children: React.ReactNode }) {
   if (!ready || !state || !actor || actor.role === 'customer') return <Loading />;
   const active = (href: string) => href === '/' ? path === '/' : path.startsWith(href);
 
-  // Menü 8 bölüm; benzer sayfalar bölüm içinde sekme olarak durur (sayfa adresleri değişmedi).
+  // Sık kullanılan asistan doğrudan menüde; benzer sayfalar bölüm içinde sekme olarak durur.
   const sections: Section[] = [
     { label: 'Genel bakış', icon: 'dashboard', pages: [{ href: '/', label: 'Genel bakış', icon: 'dashboard', tech: true }] },
+    { label: 'Yapay zekâ', icon: 'chat', pages: [{ href: '/yapay-zeka', label: 'Servis asistanı', icon: 'chat', perm: 'inspection.write' }] },
     { label: 'Randevular', icon: 'calendar', pages: [
       { href: '/randevular', label: 'Randevu takvimi', icon: 'calendar', perm: 'appointment.manage', badge: counts.requests, hot: true },
       { href: '/hatirlatmalar', label: 'Bakım hatırlatmaları', icon: 'bell', perm: 'reminder.write', badge: counts.reminders },
@@ -86,7 +87,6 @@ export function StaffShell({ children }: { children: React.ReactNode }) {
     { label: 'Ekip', icon: 'star', pages: [{ href: '/teknisyen-rozetleri', label: 'Teknisyen başarıları', icon: 'star', tech: true }] },
     { label: 'Ayarlar', icon: 'settings', pages: [
       { href: '/ayarlar', label: can(actor, 'settings.write') ? 'Ayarlar ve personel' : 'Görünüm ayarları', icon: 'settings', tech: true },
-      { href: '/yapay-zeka', label: 'Yapay zekâ', icon: 'chat', perm: 'inspection.write' },
       { href: '/gunluk', label: 'İşlem günlüğü', icon: 'history', perm: 'audit.read' },
     ] },
   ];
