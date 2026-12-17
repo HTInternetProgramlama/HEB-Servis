@@ -34,7 +34,12 @@ export async function listConversations(actor: Actor, rawMode: string | null, ra
     `select id, mode, title, updated_at from ai_conversations where user_id=$1 and mode=any($2::text[])
      order by updated_at desc,id desc limit $3 offset $4`,
     [actor.userId, modes, conversationPageSize + 1, offset]);
-  return { sessions: rows.slice(0, conversationPageSize).map(summary), nextOffset: rows.length > conversationPageSize ? offset + conversationPageSize : null };
+  let sessions=rows.slice(0,conversationPageSize).map(summary);
+  if(sessions.some(row=>row.mode==='guide'||row.mode==='ask')){
+    const vault=knowledgeVault(visibleState((await readState()).state,actor));
+    sessions=sessions.map(row=>({...row,title:vault.restore(row.title)}));
+  }
+  return { sessions, nextOffset: rows.length > conversationPageSize ? offset + conversationPageSize : null };
 }
 
 export async function getConversation(actor: Actor, id: unknown): Promise<Conversation> {
@@ -47,7 +52,7 @@ export async function getConversation(actor: Actor, id: unknown): Promise<Conver
   if (row.mode === 'ask' || row.mode === 'guide') {
     const { state } = await readState();
     const vault = knowledgeVault(visibleState(state, actor));
-    return { ...conversation(row), messages: row.messages.map(message => ({ ...message, text: vault.restore(message.text), details: message.details?.map(vault.restore) })) };
+    return { ...conversation(row),title:vault.restore(row.title), messages: row.messages.map(message => ({ ...message, text: vault.restore(message.text), details: message.details?.map(vault.restore) })) };
   }
   return conversation(row);
 }

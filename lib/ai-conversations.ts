@@ -22,6 +22,8 @@ export function sameInspectionContext(a?: InspectionContext, b?: InspectionConte
 }
 
 export interface ConversationMessage {
+  recordContext?: { vehicleId?: string; jobId?: string };
+  action?: { href: string; label: string };
   inspectionContext?: InspectionContext;
   role: 'user' | 'assistant';
   text: string;

@@ -1,0 +1,7 @@
+.panel:global(.asst-panel){display:flex;flex-direction:column;width:min(440px,calc(100vw - 32px));height:min(650px,calc(100dvh - 110px))}
+.panel :global(.asst-head),.panel :global(.asst-input),.panel :global(.asst-quick),.panel :global(.asst-hint){flex-shrink:0}
+.panel :global(.asst-list){flex:1;min-height:0}
+.history{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column}
+.history>div{flex:1;min-height:0}
+.panel :global(.asst-row p){white-space:pre-wrap}
+@media(max-width:600px){.panel:global(.asst-panel){width:auto;height:min(76dvh,650px)}}

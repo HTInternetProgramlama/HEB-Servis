@@ -8,6 +8,28 @@ import type { FormContext, FormMode, FormValues } from '../form-assistant';
 import { visibleState } from './service';
 import { fail } from './errors';
 
+export function mentionedPlates(raw:string) {
+  return [...new Set([...raw.matchAll(/(?<![\p{L}\d])((?:0[1-9]|[1-7]\d|8[01])[\s.-]*[a-zçğıöşüA-ZÇĞİÖŞÜ]{1,3}[\s.-]*\d{2,5})(?![\p{L}\d]|[\s.-]*\d)/gu)].map(m=>normalizePlate(m[1].replace(/[.-]/g,''))))];
+}
+export type KnowledgeScope=FormMode|'workshop'|'record';
+export function guideRecordContext(source:State,actor:Actor,raw:string,pageContext?:unknown,previous?:{vehicleId?:string;jobId?:string}) {
+  const s=visibleState(source,actor),plates=mentionedPlates(raw);
+  const matches=plates.map(plate=>s.vehicles.find(v=>normalizePlate(v.plate)===plate)).filter(v=>!!v);
+  const namedJob=s.jobs.find(j=>fold(raw).includes(fold(j.no)));
+  const globalQuestion=/tum arac|butun arac|servis(in|te)? genel|genel durum|teknisyen.{0,25}is yuk|serviste neler|stok(ta|lar| durumu)|randevu(lar| takvimi)/.test(fold(raw));
+  let context:FormContext={},section:KnowledgeScope='workshop';
+  if(plates.length){if(matches.length===1&&plates.length===1)context.vehicleId=matches[0]!.id;}
+  else if(namedJob){context={jobId:namedJob.id,vehicleId:namedJob.vehicleId};}
+  else if(!globalQuestion&&previous?.vehicleId&&s.vehicles.some(v=>v.id===previous.vehicleId))context={vehicleId:previous.vehicleId,jobId:s.jobs.some(j=>j.id===previous.jobId&&j.vehicleId===previous.vehicleId)?previous.jobId:undefined};
+  else if(!globalQuestion){const page=assistantPageContext(s,actor,pageContext,raw);context=page.context;section=page.section;}
+  if(context.vehicleId){
+    const visits=s.jobs.filter(j=>j.vehicleId===context.vehicleId).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
+    const job=s.jobs.find(j=>j.id===context.jobId)??visits.find(j=>!['Teslim edildi','İptal'].includes(j.status))??visits[0];
+    context={vehicleId:context.vehicleId,customerId:s.vehicles.find(v=>v.id===context.vehicleId)!.customerId,jobId:job?.id};section='record';
+  }
+  return {context,section,lookup:{requestedPlates:plates,matchedVehicleIds:matches.map(v=>v!.id),unmatchedPlates:plates.filter(plate=>!s.vehicles.some(v=>normalizePlate(v.plate)===plate))}};
+}
+
 export function assistantPageContext(source:State,actor:Actor,raw:unknown,question:string):{context:FormContext;section:FormMode|'workshop'} {
   if(raw==null)return {context:{},section:'workshop'};
   if(typeof raw!=='object'||Array.isArray(raw))return fail(400,'Ekran bağlamı geçersiz.');
@@ -58,13 +80,18 @@ export function knowledgeVault(s: State, current: FormValues = {}, raw = '') {
   const words = [...s.customers, ...s.users].map(person => person.name.split(/\s+/)[0]).filter(word => word.length >= 4);
   for (const word of words) if (words.filter(v => fold(v) === fold(word)).length === 1) add(word);
   for (const vehicle of s.vehicles) { add(vehicle.plate); add(vehicle.vin); }
+  for(const job of s.jobs)for(const value of [job.insurance?.policyNo,job.insurance?.claimNo,job.insurance?.approvalReference])add(value);
   for (const value of [s.settings.company.phone, s.settings.company.email, s.settings.company.address]) add(value);
   for (const fields of [current, localPersonalFields(raw)]) for (const key of ['name', 'customerName', 'phone', 'email', 'address', 'taxNo', 'plate', 'vin']) add(fields[key]);
   for (const match of raw.matchAll(/\bTR\s?\d{2}(?:\s?\d{4}){5}\s?\d{2}\b/gi)) add(match[0]);
   const escape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const sorted = [...pairs.entries()].sort((a, b) => b[1].length - a[1].length);
   const mask = (text: string) => {
-    let result = text;
+    // Boşluklu/küçük harfli plaka da kayıtla aynı REF anahtarına çevrilir.
+    let result = text.replace(/(?<![\p{L}\d])((?:0[1-9]|[1-7]\d|8[01])[\s.-]*[a-zçğıöşüA-ZÇĞİÖŞÜ]{1,3}[\s.-]*\d{2,5})(?![\p{L}\d]|[\s.-]*\d)/gu,value=>{
+      const canonical=normalizePlate(value.replace(/[.-]/g,''));
+      return [...pairs.entries()].find(([,known])=>normalizePlate(known)===canonical)?.[0]??'[PLAKA]';
+    });
     for (const [token, value] of sorted) {
       for (const variant of new Set([value, value.toLocaleLowerCase('tr'), value.toLocaleUpperCase('tr')])) result = result.replace(new RegExp(`(?<![\p{L}\d])${escape(variant)}(?![\p{L}\d])`, 'gu'), token);
     }
@@ -80,24 +107,27 @@ export function knowledgeVault(s: State, current: FormValues = {}, raw = '') {
   return { mask, restore, maskValue: <T>(value: T) => deep(value, mask), restoreValue: <T>(value: T) => deep(value, restore) };
 }
 
-export function workshopKnowledge(source: State, actor: Actor, raw: string, context: FormContext = {}, current: FormValues = {}, section: FormMode | 'workshop' = 'workshop') {
+export function workshopKnowledge(source: State, actor: Actor, raw: string, context: FormContext = {}, current: FormValues = {}, section: KnowledgeScope = 'workshop') {
   const s = visibleState(source, actor);
   const vault = knowledgeVault(s, current, raw);
   const q = fold(raw), tokens = q.split(/[^a-z0-9]+/).filter(word => word.length > 2);
   const score = (text: string) => tokens.reduce((n, word) => n + (fold(text).includes(word) ? 1 : 0), 0);
   const ownerMatches = s.customers.filter(customer => q.includes(fold(customer.name)) || customer.id === context.customerId || customer.id === current.customerId);
-  const selectedVehicle = context.vehicleId ?? current.vehicleId ?? s.jobs.find(j=>j.id===context.jobId)?.vehicleId;
+  const exactPlate=mentionedPlates(raw);
+  const exactVehicle=exactPlate.length===1?s.vehicles.find(v=>normalizePlate(v.plate)===exactPlate[0]):undefined;
+  const selectedVehicle = ((section==='record'||section==='workshop')?exactVehicle?.id:undefined) ?? context.vehicleId ?? current.vehicleId ?? s.jobs.find(j=>j.id===context.jobId)?.vehicleId;
   const relevantVehicles = s.vehicles.map(vehicle => ({ vehicle, score: (vehicle.id === selectedVehicle ? 100 : 0) + (ownerMatches.some(c => c.id === vehicle.customerId) ? 20 : 0) + score(`${vehicle.plate} ${vehicle.brand} ${vehicle.model}`) })).filter(v => v.score > 0&&(!selectedVehicle||v.vehicle.id===selectedVehicle)).sort((a, b) => b.score - a.score).slice(0, 16).map(v => v.vehicle);
   const active = s.jobs.filter(job => !['Teslim edildi', 'İptal'].includes(job.status));
   const techs = s.users.filter(user => user.active && user.role === 'technician').map(user => ({ id: user.id, name: user.name,
     openJobs: active.filter(job => job.technicianId === user.id && job.status !== 'Teslime hazır').length,
     urgentJobs: active.filter(job => job.technicianId === user.id && job.priority === 'Acil').length,
   })).sort((a, b) => a.openJobs - b.openJobs || a.urgentJobs - b.urgentJobs || a.name.localeCompare(b.name, 'tr'));
-  const financial = (can(actor, 'payment.read') || actor.role === 'customer') && ['workshop','insurance','line','payment','delivery','note'].includes(section);
+  const financial = (can(actor, 'payment.read') || actor.role === 'customer') && ['workshop','record','insurance','line','payment','delivery','note'].includes(section);
   const jobView = (job: State['jobs'][number]) => ({ id: job.id, no: job.no, vehicleId: job.vehicleId, customerId: job.customerId,
     vehicle: s.vehicles.find(v => v.id === job.vehicleId)?.plate, status: job.status, service: s.settings.services.find(service => service.id === job.serviceId)?.name,
     technician: s.users.find(user => user.id === job.technicianId)?.name, promisedAt: job.promisedAt, delivery: deliveryInfo(job).label, priority: job.priority ?? 'Normal',
     complaint: job.intake.complaint.slice(0, 240), checks: job.inspections.slice(0, 6).map(i => ({ item: i.item, result: i.result, source: i.source, repair: i.repair?.note.slice(0, 200), verification: i.repair?.verification?.note.slice(0, 200) })),
+    ...(job.vehicleId===selectedVehicle?{intake:job.intake,history:job.history,checks:job.inspections.map(i=>({id:i.id,item:i.item,result:i.result,note:i.note,source:i.source,actionNote:i.actionNote,hasPhoto:!!i.photoPath,repair:i.repair})),...(financial?{estimates:job.estimates,payments:job.payments,insurance:job.insurance}: {})}:{}),
     ...(financial ? { total: amountDue(job) / 100, balance: balance(job) / 100, insurance: job.insurance && { kind: job.insurance.kind, insurer: job.insurance.insurer, status: job.insurance.status, customerRemaining: insuranceBalances(job).customerRemaining / 100, insurerRemaining: insuranceBalances(job).insuranceRemaining / 100 } } : {}),
   });
   const target = s.jobs.find(job => job.id === context.jobId);
@@ -112,9 +142,9 @@ export function workshopKnowledge(source: State, actor: Actor, raw: string, cont
       ...(financial ? { balance: s.jobs.filter(j => j.status !== 'İptal').reduce((n, j) => n + Math.max(0, balance(j)), 0) / 100, insuranceFiles: s.jobs.filter(j => j.insurance).length } : {}),
     },
     services: s.settings.services, resources: s.settings.resources.filter(r => r.active), technicians: techs,
-    customers: relevantCustomers.map(c => ({ id: c.id, name: c.name, kind: c.kind })),
+    customers: relevantCustomers.map(c => ({ id: c.id, name: c.name, kind: c.kind,...(/telefon|iletisim|e.posta/.test(q)?{phone:c.phone,email:c.email,preference:c.preference}: {}) })),
     vehicles: relevantVehicles.map(v => ({ id: v.id, customerId: v.customerId, plate: v.plate, brand: v.brand, model: v.model, year: v.year, km: v.km, fuel: v.fuel, transmission: v.transmission, color: v.color, warrantyUntil: v.warrantyUntil, warrantyKm: v.warrantyKm })),
-    targetJob: target && {...jobView(target),checks:target.inspections.map(i=>({item:i.item,result:i.result,note:i.note,source:i.source,repair:i.repair?.note,verification:i.repair?.verification?.note}))}, targetInspection: inspection && { item: inspection.item, result: inspection.result, note: inspection.note, actionNote: inspection.actionNote, source: inspection.source, repair: inspection.repair }, activeJobs: active.slice(0, 100).map(jobView),
+    targetJob: target && jobView(target), targetInspection: inspection && { item: inspection.item, result: inspection.result, note: inspection.note, actionNote: inspection.actionNote, source: inspection.source, repair: inspection.repair }, activeJobs: active.map(jobView),
     recentVehicleHistory: relevantVehicles.length ? s.jobs.filter(j => relevantVehicles.some(v => v.id === j.vehicleId) && !active.some(a => a.id === j.id)).slice(-8).map(jobView) : [],
     vehicleVisits: selectedVehicle ? s.jobs.filter(j=>j.vehicleId===selectedVehicle).map(jobView) : [],
     appointments: s.appointments.filter(a => a.date >= today() && a.status !== 'İptal').slice(0, 60),
@@ -122,16 +152,16 @@ export function workshopKnowledge(source: State, actor: Actor, raw: string, cont
     note: 'Listeler rolün izin verdiği kayıtlardır. Tutarlar TL, miktarlar normal birimdedir. Kayıt dışı bilgi ve uygunluğu bilinmeyen çalışma saatleri uydurulamaz. REF yer tutucularını aynen koru; sunucu kullanıcıya göstermeden geri çözer.',
   };
   const global=section==='workshop', intake=section==='intake', appointment=section==='appointment';
-  const needsVehicle=global||['customer','vehicle','intake','appointment','inspection','repair','verify','delivery','note'].includes(section);
-  const needsStock=['repair','stock','movement'].includes(section)||(global&&/stok|parca|filtre|balata|sarf/.test(q));
-  const needsCatalog=section==='line'||global&&/fiyat|teklif|katalog|ucret/.test(q);
+  const needsVehicle=global||['record','customer','vehicle','intake','appointment','inspection','repair','verify','delivery','note'].includes(section);
+  const needsStock=['repair','stock','movement'].includes(section)||((global||section==='record')&&/stok|parca|filtre|balata|sarf/.test(q));
+  const needsCatalog=section==='line'||(global||section==='record')&&/fiyat|teklif|katalog|ucret/.test(q);
   const sources=[...(needsVehicle?['İlgili müşteri ve araç kaydı']:[]),...(target?['Seçili iş emri ve kontrol kaydı']:[]),...(global||intake?['Teknisyen iş yükleri']:[]),...(global||intake||appointment?['Mesai ve hizmetler']:[]),...(global||appointment?['Güncel randevular']:[]),...(needsStock?['Stok miktarları']:[]),...(needsCatalog?['Parça / işçilik kataloğu']:[]),...(financial?['Yetkili ödeme / sigorta özeti']:[])];
   return {vault,techs,sources,data:vault.maskValue({...data,
-    section, sources, retrieval:{activeJobsTotal:global?active.length:undefined,activeJobsIncluded:global?Math.min(active.length,100):0,appointmentsLimited:global&&data.appointments.length===60},
+    section, sources, retrieval:{activeJobsTotal:global?active.length:undefined,activeJobsIncluded:global?active.length:0,appointmentsLimited:global&&data.appointments.length===60},
     totals:global?data.totals:undefined,technicians:global||intake?data.technicians:[],
     hours:global||intake||appointment?data.hours:undefined,services:global||intake||appointment?data.services:[],resources:global||appointment?data.resources:[],
     customers:needsVehicle?data.customers:[],vehicles:needsVehicle?data.vehicles:[],
-    activeJobs:global?data.activeJobs:[],appointments:global||appointment?data.appointments:[],
+    activeJobs:global?data.activeJobs:[],appointments:section==='record'?s.appointments.filter(a=>a.vehicleId===selectedVehicle):global||appointment?data.appointments:[],
     recentVehicleHistory:needsVehicle?data.recentVehicleHistory:[],stock:needsStock?data.stock:[],selectedStock:needsStock?data.selectedStock:undefined,catalog:needsCatalog?data.catalog:[],
     vehicleVisits:needsVehicle?data.vehicleVisits:[],
   })};

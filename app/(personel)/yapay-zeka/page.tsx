@@ -17,7 +17,7 @@ import { previewBranding } from '@/components/brand-theme';
 import { normalizeBranding, type Branding } from '@/lib/branding';
 import { updateSettings } from '@/lib/commands';
 
-type Tool = 'ask' | 'message' | 'explain' | 'technical' | 'theme' | 'history';
+type Tool = 'chat' | 'ask' | 'message' | 'explain' | 'technical' | 'theme' | 'history';
 interface Status_ { configured: boolean; provider: string | null; model: string | null; usedToday: number; limit: number }
 interface Usage { calls: number; ok: number; input: number; output: number; avg_ms: number; monthTokens?: number; monthLimit?: number }
 
@@ -36,9 +36,11 @@ function AiWorkspace() {
   const { state, actor } = useApp();
   const router = useRouter();
   const requestedTool = useSearchParams().get('arac');
+  const requestedSession=useSearchParams().get('oturum')??undefined;
   const [status, setStatus] = useState<Status_ | null>(null);
   const [usage, setUsage] = useState<Usage | null>(null);
   const tools = useMemo(() => ([
+    {id:'chat',icon:'chat',title:'Servis asistanı',sub:'Araç, iş emri ve servis geçmişini birlikte inceleyin',ok:can(actor,'inspection.write')},
     { id: 'ask', icon: 'chat', title: 'Atölyeye sor', sub: 'Gecikmeler, gelir, iş yükü hakkında soru sorun', ok: can(actor, 'reports.read') },
     { id: 'message', icon: 'mail', title: 'Müşteri mesajı', sub: 'SMS, WhatsApp veya e-posta taslağı', ok: can(actor, 'estimate.write') },
     { id: 'explain', icon: 'receipt', title: 'Teklifi sade anlat', sub: 'Teknik kalemleri müşterinin anlayacağı dille', ok: can(actor, 'estimate.write') },
@@ -80,12 +82,13 @@ function AiWorkspace() {
         </button>)}
       </nav>
       <div className="ai-work">
+        {tool==='chat'&&<Card title="Servis asistanı" flush><AiConversation key={'chat-'+actor.userId} mode="guide" allHistory initialSessionId={requestedSession} onSent={refresh}/></Card>}
         {tool === 'ask' && <Ask key={actor.userId} onDone={refresh} />}
         {tool === 'message' && <MessageTool onDone={refresh} />}
         {tool === 'explain' && <Explain onDone={refresh} />}
         {tool === 'technical' && <Technical onDone={refresh} />}
         {tool === 'theme' && <ThemeTool />}
-        {tool === 'history' && <Card title="Sohbet geçmişi" flush><AiConversation key={actor.userId} onSent={refresh} /></Card>}
+        {tool === 'history' && <Card title="Sohbet geçmişi" flush><AiConversation key={actor.userId} initialSessionId={requestedSession} onSent={refresh} /></Card>}
       </div>
     </div>
     <p className="small muted">Yapay zekâ çıktıları taslaktır; tutar, tarih ve teknik kararlar gönderilmeden önce personel tarafından kontrol edilmelidir. {state.settings.company.name}</p>

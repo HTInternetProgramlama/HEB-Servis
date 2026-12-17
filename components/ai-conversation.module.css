@@ -46,3 +46,11 @@
   .history, .helpWorkspace .history { max-height: 23dvh; border-inline-end: 0; border-bottom: 1px solid var(--line); }
   .helpWorkspace .log { max-height: 30dvh; }
 }
+.dockWorkspace{display:flex;flex:1;min-height:0;overflow:hidden;flex-direction:column}
+.dockWorkspace .history{max-height:none;flex:1;border:0;overflow-y:auto}
+.dockWorkspace .conversation{flex:1;min-height:0;padding:10px}
+.dockWorkspace .log{flex:1;min-height:0;max-height:none}
+.dockWorkspace .historyHead{position:sticky;top:0;background:var(--surface-2);padding-bottom:8px;z-index:1}
+.dockWorkspace .user,.dockWorkspace .assistant{max-width:96%;font-size:13px}
+.dockWorkspace .composer{flex-shrink:0}
+.dockWorkspace .composer textarea{resize:none;max-height:110px;font-size:13px}

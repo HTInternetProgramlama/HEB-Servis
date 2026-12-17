@@ -36,12 +36,16 @@ export function sendConversationMessage(mode: ConversationMode, text: string, se
 
 export function AiConversation({
   mode, initialText = '', initialSession, placeholder = 'Mesajınızı yazın', suggestions,
-  layout = 'page', historyMode, inspectionContext, onOpenHistory, onResume, onAccept, onSent,
+  layout = 'page', historyMode, inspectionContext, onOpenHistory, onResume, onAccept, onSent,initialSessionId,onSessionChange,onNewSession,allHistory=false,
 }: {
   mode?: ConversationMode;
   initialText?: string;
   initialSession?: Conversation;
-  layout?: 'page' | 'inline' | 'help';
+  layout?: 'page' | 'inline' | 'help' | 'dock';
+  initialSessionId?:string;
+  allHistory?:boolean;
+  onSessionChange?:(session:Conversation|null)=>void;
+  onNewSession?:()=>void;
   historyMode?: EntryMode;
   inspectionContext?: InspectionContext;
   onOpenHistory?: () => void;
@@ -63,16 +67,21 @@ export function AiConversation({
   const [opening, setOpening] = useState(false);
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
+  const [dockHistory,setDockHistory]=useState(layout==='dock');
+  const sessionCallback=useRef(onSessionChange);sessionCallback.current=onSessionChange;
   const busy = !!pending || opening;
   const activeMode = session?.mode ?? composeMode;
   const atLimit = (session?.messages.length ?? 0) >= conversationTurnLimit * 2;
   const log = useRef<HTMLDivElement>(null);
   const scrollToStart = useRef(false);
   const sending = useRef(false);
-  const historyFilter = historyMode ?? mode;
+  const historyFilter = allHistory ? undefined : historyMode ?? mode;
   const historyQuery = historyFilter ? `mode=${historyFilter}&` : '';
   const inline = layout === 'inline';
+  const dock=layout==='dock';
   const latestDraft = session?.messages.findLast(message => message.draft)?.draft;
+  useEffect(()=>{sessionCallback.current?.(session);},[session]);
+  useEffect(()=>{if(initialSessionId)void openSession(initialSessionId);},[initialSessionId]);
 
   useEffect(() => {
     if (inline) return;
@@ -101,8 +110,9 @@ export function AiConversation({
     setError('');
     try {
       const selected = await request<Conversation>(`?id=${id}`);
-      scrollToStart.current = layout === 'help';
+      scrollToStart.current = false;
       setSession(selected);
+      setDockHistory(false);
       setText('');
     } catch (e) { setError(e instanceof Error ? e.message : 'Sohbet açılamadı.'); }
     finally { setOpening(false); }
@@ -127,7 +137,8 @@ export function AiConversation({
     setPending(message);
     setError('');
     try {
-      const reply = await sendConversationMessage(activeMode, message, session?.id, inline ? inspectionContext : undefined);
+      const pageContext=activeMode==='guide'?{path:window.location.pathname,id:new URLSearchParams(window.location.search).get('id')??undefined}:undefined;
+      const reply = await sendConversationMessage(activeMode, message, session?.id, inline ? inspectionContext : undefined,pageContext);
       setSession(reply.session);
       setText('');
       setReload(value => value + 1);
@@ -137,14 +148,16 @@ export function AiConversation({
   }
 
   function newSession() {
+    onNewSession?.();
     setComposeMode(activeMode);
     setSession(null);
     setText(mode && !session ? initialText : '');
     setError('');
+    setDockHistory(false);
   }
 
-  return <div className={`${styles.workspace} ${inline ? styles.inlineWorkspace : layout === 'help' ? styles.helpWorkspace : ''}`}>
-    {!inline && <aside className={styles.history} aria-label="Sohbet geçmişi">
+  return <div className={`${styles.workspace} ${inline ? styles.inlineWorkspace : dock?styles.dockWorkspace:layout === 'help' ? styles.helpWorkspace : ''}`}>
+    {!inline && (!dock||dockHistory) && <aside className={styles.history} aria-label="Sohbet geçmişi">
       <div className={styles.historyHead}>
         <strong>Sohbet geçmişi</strong>
         {activeMode && <Button size="sm" icon="plus" disabled={busy} onClick={newSession}>Yeni sohbet</Button>}
@@ -159,7 +172,8 @@ export function AiConversation({
       </ul>
       {nextOffset !== null && <Button size="sm" disabled={historyLoading} onClick={loadMore}>Daha eski sohbetler</Button>}
     </aside>}
-    <div className={styles.conversation}>
+    {(!dock||!dockHistory)&&<div className={styles.conversation}>
+      {dock&&<div className={styles.inlineToolbar}><strong>{activeMode?conversationLabels[activeMode]:'Sohbet'}</strong><div><Button size="sm" disabled={busy} onClick={()=>setDockHistory(true)}>Geçmiş</Button><Button size="sm" disabled={busy} onClick={newSession}>Yeni sohbet</Button></div></div>}
       {inline && <div className={styles.inlineToolbar}>
         <strong>{mode ? conversationLabels[mode] : 'Yapay zekâ ile yaz'}</strong>
         <div>
@@ -180,6 +194,7 @@ export function AiConversation({
         {session?.messages.map((message, index) => <article key={index} className={message.role === 'user' ? styles.user : styles.assistant}>
           <strong>{message.role === 'user' ? 'Siz' : 'Asistan'}</strong>
           <p>{message.text}</p>
+          {message.action&&<a className="btn sm" href={message.action.href}>{message.action.label}</a>}
           {!!message.details?.length && <ul>{message.details.map((line, i) => <li key={i}>{line}</li>)}</ul>}
           {message.draft && <div className={styles.draft}>
             {message.draft.item && <strong>{message.draft.item}</strong>}
@@ -202,6 +217,6 @@ export function AiConversation({
         <small className="muted">Son taslağı forma aktar</small>
         <Button size="sm" variant="primary" icon="check" disabled={busy} onClick={() => onAccept(latestDraft)}>Formu doldur</Button>
       </div>}
-    </div>
+    </div>}
   </div>;
 }

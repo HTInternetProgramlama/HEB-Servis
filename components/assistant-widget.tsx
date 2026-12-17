@@ -9,8 +9,9 @@ import { useStore } from './store';
 import { Icon } from './icons';
 import { intentsFor, matchIntent, type Action, type Reply } from '@/lib/assistant';
 import type { Actor, State } from '@/lib/types';
+import type { Conversation } from '@/lib/ai-conversations';
 import { AiConversation, conversationHistoryEvent, sendConversationMessage, type ConversationHistoryRequest } from './ai-conversation';
-import { Modal } from './ui';
+import styles from './assistant-widget.module.css';
 
 type Mode = 'local' | 'deepseek';
 interface Msg { id: number; from: 'user' | 'bot'; text: string; lines?: string[]; actions?: Action[]; engine?: string; notice?: string }
@@ -37,7 +38,8 @@ function Widget({ state, actor }: { state: State; actor: Actor }) {
   const input = useRef<HTMLInputElement>(null);
   const fab = useRef<HTMLButtonElement>(null);
   const sessionId = useRef<string | undefined>(undefined);
-  const lastPage=useRef('');
+  const [selectedSession,setSelectedSession]=useState<Conversation>();
+  const customerRecord=useRef<{vehicleId?:string;jobId?:string}|undefined>(undefined);
   const chips = intentsFor(actor).slice(0, actor.role === 'customer' ? 5 : 7);
 
   useEffect(() => {
@@ -45,7 +47,7 @@ function Widget({ state, actor }: { state: State; actor: Actor }) {
     function show(event: Event) {
       const request = (event as CustomEvent<ConversationHistoryRequest>).detail;
       historyTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      setOpen(false);
+      setOpen(true);
       setHistory(request);
     }
     window.addEventListener(conversationHistoryEvent, show);
@@ -58,6 +60,18 @@ function Widget({ state, actor }: { state: State; actor: Actor }) {
       const trigger = historyTrigger.current;
       (trigger?.isConnected ? trigger : fab.current)?.focus();
     });
+  }
+  function syncSession(session:Conversation|null){
+    setSelectedSession(session??undefined);
+    if(!session)return;
+    if(session.mode!=='guide')return;
+    sessionId.current=session.id;
+    setMsgs(session.messages.map(message=>({id:++seq,from:message.role==='user'?'user':'bot',text:message.text,lines:message.details,actions:message.action?[message.action]:undefined})));
+  }
+  function expand(){
+    const selected=history?selectedSession?.id:sessionId.current;
+    const tool=history&&selectedSession?.mode!=='guide'?'history':'chat';
+    router.push(`/yapay-zeka?arac=${tool}${selected?'&oturum='+encodeURIComponent(selected):''}`);setOpen(false);
   }
 
   useEffect(() => { try { const stored = localStorage.getItem(MODE_KEY); if (stored === 'local' || stored === 'deepseek') setMode(stored) } catch { /* gizli sekme */ } }, []);
@@ -97,15 +111,15 @@ function Widget({ state, actor }: { state: State; actor: Actor }) {
     setBusy(true);
     try {
       const pageContext={path:window.location.pathname,id:new URLSearchParams(window.location.search).get('id')??undefined};
-      const pageKey=JSON.stringify(pageContext);if(pageKey!==lastPage.current){sessionId.current=undefined;lastPage.current=pageKey;}
       if (actor.role !== 'customer') {
         const d = await sendConversationMessage('guide', q, sessionId.current,undefined,pageContext);
         sessionId.current = d.session.id;
         push({ from: 'bot', text: d.session.messages.at(-1)!.text, actions: d.action ? [d.action] : undefined, engine: d.ai ? d.engine : 'Hazır cevap', notice: d.notice });
         return;
       }
-      const r = await fetch('/api/ai/assist', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ task: 'guide', text: q,pageContext, history: msgs.filter(m => m.text).slice(-6).map(m => ({ role: m.from === 'user' ? 'user' : 'assistant', text: [m.text, ...(m.lines ?? [])].join(' ') })) }) });
+      const r = await fetch('/api/ai/assist', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ task: 'guide', text: q,pageContext,recordContext:customerRecord.current, history: msgs.filter(m => m.text).slice(-6).map(m => ({ role: m.from === 'user' ? 'user' : 'assistant', text: [m.text, ...(m.lines ?? [])].join(' ') })) }) });
       const d = await r.json(); if (!r.ok) throw new Error(d.error || 'İstek tamamlanamadı.');
+      customerRecord.current=d.recordContext;
       push({ from: 'bot', text: d.answer, actions: d.action ? [d.action] : undefined, engine: d.ai ? d.engine : 'Hazır cevap', notice: d.notice });
     } catch (e) { push({ from: 'bot', text: e instanceof Error ? e.message : 'İstek tamamlanamadı.', engine: 'Hata' }) }
     finally { setBusy(false) }
@@ -119,22 +133,24 @@ function Widget({ state, actor }: { state: State; actor: Actor }) {
     <button ref={fab} type="button" className={'asst-fab ' + (open ? 'open' : '')} onClick={() => setOpen(!open)} aria-expanded={open} aria-controls="asst-panel" aria-label={open ? 'Yardım masasını kapat' : 'Yardım masasını aç'}>
       <Icon name={open ? 'x' : 'chat'} size={18} /><span>{open ? 'Kapat' : 'Yardım'}</span>
     </button>
-    {open && <section id="asst-panel" className="asst-panel" role="dialog" aria-label="Yardım masası">
+    {open && <section id="asst-panel" className={`asst-panel ${styles.panel}`} role="dialog" aria-label="Yardım masası">
       <header className="asst-head">
         <div className="asst-title"><strong>Yardım masası</strong><small>{state.settings.company.branch}</small></div>
         <label className="asst-mode"><span>Yanıt</span>
-          <select value={mode} onChange={e => pick(e.target.value as Mode)} aria-label="Yanıt kaynağı">
+          <select value={history?'deepseek':mode} disabled={!!history} onChange={e => pick(e.target.value as Mode)} aria-label="Yanıt kaynağı">
             <option value="local">Hazır cevaplar</option>
             <option value="deepseek" disabled={ai === false}>DeepSeek{ai === false ? ' (bağlı değil)' : ''}</option>
           </select>
         </label>
       </header>
-      {actor.role !== 'customer' && <div className="asst-quick"><button type="button" onClick={() => {
+      {actor.role !== 'customer' && <div className="asst-quick"><button type="button" disabled={busy} onClick={() => {
         historyTrigger.current = fab.current;
-        setOpen(false);
-        setHistory({});
-      }}>Geçmiş oturumlar</button></div>}
-      <p className="asst-hint">{mode === 'local' ? 'Kayıtlarınızdan anında, ücretsiz cevap.' : 'Hazır cevabı olmayan sorular DeepSeek ile yanıtlanır; sohbet edebilirsiniz.'}</p>
+        if(history)closeHistory();else {setSelectedSession(undefined);setHistory({});}
+      }}>{history?'Sohbete dön':'Geçmiş oturumlar'}</button><button type="button" onClick={expand}>Tam sayfa sohbet</button></div>}
+      {history?<div className={styles.history}><AiConversation layout="dock" mode={history.mode??'guide'} allHistory={!history.mode} historyMode={history.mode} inspectionContext={history.inspectionContext} onSessionChange={syncSession}
+        onNewSession={()=>{sessionId.current=undefined;setSelectedSession(undefined);setMsgs([]);}}
+        onResume={history.onResume&&(session=>{const resume=history.onResume;setHistory(null);resume?.(session)})}/></div>:<>
+      <p className="asst-hint">{mode === 'local' ? 'Güncel kayıtlardan hızlı yanıt.' : 'Plaka veya iş emri yazın; ilgili kayıt ve geçmişi birlikte inceleyelim.'}</p>
       <div className="asst-list" ref={list} aria-live="polite">
         {msgs.map(m => <article key={m.id} className={'asst-row ' + m.from}>
           <header><b>{m.from === 'user' ? 'Siz' : 'Yardım masası'}</b><time>{time(m.id)}</time></header>
@@ -154,14 +170,7 @@ function Widget({ state, actor }: { state: State; actor: Actor }) {
         <input ref={input} id="asst-text" value={text} onChange={e => setText(e.target.value)} maxLength={300} placeholder={actor.role === 'customer' ? 'Sorunuzu yazın, ör. aracım ne zaman hazır?' : 'Sorunuzu yazın, ör. 34 ABC 123 ne durumda?'} aria-label="Yardım masasına mesaj" />
         <button type="submit" className="btn primary sm" disabled={busy || text.trim().length < 2}>Gönder</button>
       </form>
+      </>}
     </section>}
-    {history && <Modal open title="Yardım masası" sub="Geçmiş oturumlar" width={640} onClose={closeHistory}>
-      <AiConversation layout="help" historyMode={history.mode} inspectionContext={history.inspectionContext}
-        onResume={history.onResume && (session => {
-          const resume = history.onResume;
-          setHistory(null);
-          resume?.(session);
-        })} />
-    </Modal>}
   </>;
 }
