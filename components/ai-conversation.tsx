@@ -27,10 +27,10 @@ async function request<T>(query = '', init?: RequestInit): Promise<T> {
   return data as T;
 }
 
-export function sendConversationMessage(mode: ConversationMode, text: string, sessionId?: string, inspectionContext?: InspectionContext) {
+export function sendConversationMessage(mode: ConversationMode, text: string, sessionId?: string, inspectionContext?: InspectionContext, pageContext?:{path:string;id?:string}) {
   return request<{ session: Conversation; action?: { href: string; label: string }; engine?: string; ai?: boolean; notice?: string }>('', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ mode, text, sessionId, inspectionContext }),
+    body: JSON.stringify({ mode, text, sessionId, inspectionContext,pageContext }),
   });
 }
 

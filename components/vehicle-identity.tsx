@@ -4,6 +4,7 @@ import { pagesBasePath } from '@/lib/routes';
 import { vehicleImage } from '@/lib/vehicle-media';
 import { plateText } from '@/lib/format';
 import type { Vehicle } from '@/lib/types';
+import { vehicleBaseModel } from '@/lib/vehicle-catalog';
 
 export function Plate({ value, size }: { value: string; size?: 'sm' | 'lg' }) {
   const text = plateText(value);
@@ -54,6 +55,6 @@ export function VehicleCell({ vehicle, sub, badge, art = true }: { vehicle?: Veh
   if (!vehicle) return <span className="muted">Araç kaydı yok</span>;
   return <div className="vehicle-cell">
     {art && <span className="car-thumb" aria-hidden="true"><CarImage vehicle={vehicle} /></span>}
-    <div><div className="vehicle-cell-title"><strong>{vehicle.brand} {vehicle.model}</strong>{badge}</div><span className="vehicle-sub"><Plate value={vehicle.plate} size="sm" /><small>{sub ?? `${vehicle.year} · ${vehicle.km.toLocaleString('tr-TR')} km`}</small></span></div>
+    <div><div className="vehicle-cell-title"><strong>{vehicle.brand} {vehicleBaseModel(vehicle.brand,vehicle.model)}</strong>{badge}</div><span className="vehicle-sub"><Plate value={vehicle.plate} size="sm" /><small>{sub ?? `${vehicle.year} · ${vehicle.km.toLocaleString('tr-TR')} km`}</small></span></div>
   </div>;
 }

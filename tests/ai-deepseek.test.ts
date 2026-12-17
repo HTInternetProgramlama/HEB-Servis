@@ -5,6 +5,16 @@ import { budgetLimit, deepseek } from '../lib/server/ai';
 
 
 const schema = z.object({ answer: z.string() });
+test('DeepSeek görseli gerçek image_url bloğunda iletir; düz metin gibi göndermez',async()=>{
+  process.env.DEEPSEEK_API_KEY='sk-test';
+  await withFetch([ok('{"answer":"Fotoğraf incelendi"}')],async calls=>{
+    const result=await deepseek()!.run('sistem','seçili aracın teknik bağlamı',schema,500,'low',{mime:'image/jpeg',data:'aW1hZ2U='});
+    assert.equal(result.data?.answer,'Fotoğraf incelendi');
+    const body=JSON.parse(String(calls[0].body));
+    assert.equal(body.messages[1].content[1].type,'image_url');
+    assert.equal(body.messages[1].content[1].image_url.url,'data:image/jpeg;base64,aW1hZ2U=');
+  });
+});
 function withFetch(replies: (() => Response)[], run: (calls: RequestInit[]) => Promise<void>) {
   const original = globalThis.fetch; const calls: RequestInit[] = []; let i = 0;
   globalThis.fetch = (async (_url: string, init: RequestInit) => { calls.push(init); return replies[Math.min(i++, replies.length - 1)]() }) as typeof fetch;

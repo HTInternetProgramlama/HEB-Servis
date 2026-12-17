@@ -2,6 +2,7 @@
 import { detailHref } from '@/lib/routes';
 import styles from './inspection-list.module.css';
 import { InspectionPhoto } from '@/components/inspection-photo';
+import { MediaGallery } from '@/components/media-gallery';
 import { InspectionRepairs } from '@/components/inspection-repairs';
 import { CallHistory } from '@/components/call-history';
 import { Suspense, useState } from 'react';
@@ -147,10 +148,11 @@ function ReasonModal({ title, label, required, onClose, onSubmit }: { title: str
 }
 
 function Overview({ job }: { job: Job }) {
-  const { state } = useApp();
+  const { state,actor } = useApp();
   const appt = state.appointments.find(a => a.id === job.appointmentId);
   return <div className="stack">
     <Card title="Müşteri şikâyeti / talebi"><p className="quote">{job.intake.complaint}</p></Card>
+    <Card title="Fotoğraflar ve görsel yardım" sub="Fotoğrafları ilgili kontrolle ilişkilendirin; AI ile ön inceleme alın."><MediaGallery jobId={job.id} writable={can(actor,'inspection.write')&&!['Teslim edildi','İptal'].includes(job.status)}/></Card>
     <Card title="Kabul kontrolü" sub={`${job.intake.by} · ${fmtDateTime(job.intake.at)}`}>
       <div className="intake-view">
         <DamageMap damages={job.intake.damages} readOnly />

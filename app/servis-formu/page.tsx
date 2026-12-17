@@ -6,6 +6,9 @@ import { Loading, Logo } from '@/components/shell';
 import { Icon } from '@/components/icons';
 import { Modal } from '@/components/ui';
 import { ShareSheet } from '@/components/share-sheet';
+import { MediaGallery } from '@/components/media-gallery';
+import { insuranceBalances } from '@/lib/rules';
+import styles from '@/components/service-form.module.css';
 import { serviceFormMessage } from '@/lib/share';
 import { inspectionShared } from '@/lib/types';
 import { amountDue, amountPaid, approvedEstimate, balance, estimateTotals, lineTotals, serviceName, staffName } from '@/lib/rules';
@@ -23,6 +26,7 @@ function ServiceForm() {
   const [run, setRun] = useState(0);
   const [phase, setPhase] = useState<'printing' | 'done'>('printing');
   const [share, setShare] = useState(false);
+  const [mediaReady,setMediaReady]=useState(false);
   useEffect(() => { if (ready && !actor) router.replace('/giris') }, [ready, actor, router]);
   useEffect(() => {
     if (!ready) return;
@@ -44,7 +48,7 @@ function ServiceForm() {
       <div className="btn-row">
         <button className="btn" onClick={() => { setPhase('printing'); setRun(r => r + 1) }} disabled={phase === 'printing'}><Icon name="refresh" size={14} />Yeniden yazdır</button>
         {actor.role !== 'customer' && <button className="btn" onClick={() => setShare(true)}><Icon name="mail" size={14} />Müşteriye gönder</button>}
-        <button className="btn primary" onClick={() => print()}><Icon name="printer" size={14} />Yazdır / PDF kaydet</button>
+        <button className="btn primary" disabled={!mediaReady} onClick={() => print()}><Icon name="printer" size={14} />{mediaReady?'Yazdır / PDF kaydet':'Fotoğraflar hazırlanıyor…'}</button>
       </div>
     </div>
     <div className={'printjob ' + phase} key={run}>
@@ -54,7 +58,7 @@ function ServiceForm() {
         <div className="printer-slot" />
       </div>
       <div className="paper-clip">
-    <article className="sheet">
+    <article className={`sheet ${styles.sheet}`}>
       {phase === 'done' && job.status === 'Teslim edildi' && <div className="stamp" aria-hidden="true"><b>TESLİM EDİLDİ</b><small>{fmtDate(job.deliveredAt)}</small></div>}
       <header className="sheet-head">
         <div><Logo /><p>{co.name}<br />{co.address}<br />Tel {co.phone} · {co.email}<br />{co.taxOffice} · VKN {co.taxNo}</p></div>
@@ -62,10 +66,11 @@ function ServiceForm() {
       </header>
       <section className="sheet-grid">
         <div><h2>Müşteri</h2><dl><dt>Ad / unvan</dt><dd>{c.name}</dd><dt>Telefon</dt><dd>{c.phone}</dd>{c.kind === 'Kurumsal' && <><dt>Vergi no</dt><dd>{c.taxNo}</dd></>}<dt>Adres</dt><dd>{c.address || '—'}</dd></dl></div>
-        <div><h2>Araç</h2><dl><dt>Plaka</dt><dd className="strong">{plateText(v.plate)}</dd><dt>Marka / model</dt><dd>{v.brand} {v.model} ({v.year})</dd><dt>Şasi no</dt><dd className="mono">{v.vin || '—'}</dd><dt>Kabul km</dt><dd>{km(job.intake.km)}</dd><dt>Yakıt</dt><dd>{job.intake.fuel}/8</dd></dl></div>
+        <div><h2>Araç</h2><dl><dt>Plaka</dt><dd className="strong">{plateText(v.plate)}</dd><dt>Marka / model / motor</dt><dd>{v.brand} {v.model} ({v.year})</dd><dt>Yakıt / vites / renk</dt><dd>{v.fuel} · {v.transmission} · {v.color||'—'}</dd><dt>Şasi no</dt><dd className="mono">{v.vin || '—'}</dd><dt>Kabul km</dt><dd>{km(job.intake.km)}</dd><dt>Yakıt seviyesi</dt><dd>{job.intake.fuel}/8</dd><dt>Tahmini teslim</dt><dd>{fmtDateTime(job.promisedAt)}</dd></dl></div>
       </section>
       <section><h2>Müşteri talebi</h2><p>{job.intake.complaint}</p>
         <p className="small"><b>Kabulde mevcut hasarlar:</b> {job.intake.damages.length ? job.intake.damages.map(d => `${d.area} – ${d.kind}${d.note ? ` (${d.note})` : ''}`).join('; ') : 'Yok'}. <b>Hizmet:</b> {serviceName(state, job.serviceId)}. <b>Teknisyen:</b> {staffName(state, job.technicianId)}.</p></section>
+      <section><h2>Kabul teyidi ve eşyalar</h2><p>{job.intake.customerAck?'Kabul bilgileri müşteriyle birlikte kontrol edildi.':'Müşteri teyidi kaydedilmedi.'} Araçta bırakılanlar: {job.intake.belongings||'Kaydedilmedi'}.</p></section>
       {job.inspections.some(inspectionShared) && <section><h2>Kontrol sonuçları</h2><table className="sheet-table"><thead><tr><th>Kontrol</th><th>Sonuç</th><th>Açıklama</th></tr></thead>
         <tbody>{job.inspections.filter(inspectionShared).map(i => <tr key={i.id}><td>{i.item}</td><td>{i.result}</td><td>{i.note}{i.actionNote && <p>Kontrol sırasında yapılan işlem: {i.actionNote}</p>}
           {i.repair && <div><strong>Onarıldı:</strong> {i.repair.note}</div>}
@@ -84,7 +89,9 @@ function ServiceForm() {
       {job.insurance && <section><h2>Sigorta / kasko</h2><p>{job.insurance.kind} · {job.insurance.insurer} · {job.insurance.status}</p>
         {job.insurance.status === 'Onaylandı' && <p>Şirketin onayladığı pay: {money(job.insurance.approvedAmount)}. Müşteri payı (muafiyet / kapsam dışı dahil): {money(amountDue(job) - job.insurance.approvedAmount)}. Şirket onayı, tahsilat değildir.</p>}
       </section>}
+      {job.insurance?.status==='Onaylandı'&&<p>Müşteriden kalan: {money(insuranceBalances(job).customerRemaining)} · Şirketten kalan: {money(insuranceBalances(job).insuranceRemaining)}.</p>}
       {job.payments.length > 0 && <section><h2>Tahsilatlar</h2><table className="sheet-table"><thead><tr><th>Tarih</th><th>Ödeyen / yöntem</th><th className="num">Tutar</th></tr></thead><tbody>{job.payments.map(p => <tr key={p.id}><td>{fmtDateTime(p.at)}</td><td>{p.payer === 'Sigorta' ? 'Sigorta şirketi' : 'Müşteri'} · {p.method}</td><td className="num">{money(p.amount)}</td></tr>)}</tbody></table></section>}
+      <section><h2>Fotoğraflı servis kaydı</h2><p className="small">Müşteriye açık fotoğraflar, ilgili kontrol veya aşama başlığıyla gösterilir.</p><MediaGallery jobId={job.id} sharedOnly printMode onReady={setMediaReady}/></section>
       <section className="sheet-grid"><div><h2>Sonraki bakım</h2><p>{v.nextServiceDate ? fmtDate(v.nextServiceDate) : '—'} {v.nextServiceKm ? `veya ${km(v.nextServiceKm)}` : ''} (hangisi önce gelirse)</p></div><div><h2>Teslim notu</h2><p>{job.deliveryNote || '—'}</p></div></section>
       <footer className="sheet-sign"><div><span>Teslim eden</span><b>{staffName(state, job.advisorId)}</b></div><div><span>Teslim alan (müşteri)</span><b>&nbsp;</b></div></footer>
       <p className="sheet-foot">Bu form fatura yerine geçmez. İşlem tutarı {money(amountDue(job))}. Belge {fmtDateTime(new Date().toISOString())} tarihinde oluşturuldu.</p>

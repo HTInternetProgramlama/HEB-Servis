@@ -6,6 +6,8 @@ import { aiConfigured, aiStatus, aiUsage, assist, conversationTurn, technicalDra
 import { getConversation, listConversations } from '@/lib/server/ai-conversations';
 import { RuleError } from '@/lib/rules';
 import { activateCustomerAccess, customerAccessStatus, sendCustomerAccess } from '@/lib/server/customer-access';
+import { listMedia, uploadMedia } from '@/lib/server/media';
+import { analysePhoto } from '@/lib/server/vision';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -31,13 +33,19 @@ async function handle(request: NextRequest, context: { params: Promise<{ path: s
         return respond(id ? await getConversation(actor, id) : await listConversations(actor, query.get('mode'), query.get('offset')));
       }
       if (path === 'photos') return respond(await signedPhoto(actor, request.nextUrl.searchParams.get('inspectionId') || ''));
+      if (path === 'media') return respond(await listMedia(actor, request.nextUrl.searchParams));
       throw new ApiError(404, 'Uç nokta bulunamadı.');
     }
     const origin = request.headers.get('origin');
     const expectedOrigin = `${request.nextUrl.protocol}//${request.headers.get('host')}`;
     if (!origin || origin !== expectedOrigin) throw new ApiError(403, 'İstek kaynağı doğrulanamadı.');
     const length = Number(request.headers.get('content-length') || 0);
-    if (length > (path === 'photos' ? 5 * 1024 * 1024 + 8192 : 256000)) throw new ApiError(413, 'İstek çok büyük.');
+    if (length > (['photos','media','ai/photo'].includes(path) ? 5 * 1024 * 1024 + 8192 : 256000)) throw new ApiError(413, 'İstek çok büyük.');
+    if (path === 'media' || path === 'ai/photo') {
+      const actor = await authenticate(auth);
+      const form=await request.formData();
+      return respond(path==='media' ? await uploadMedia(actor,form) : await analysePhoto(actor,form));
+    }
     if (path === 'photos') {
       const actor = await authenticate(auth);
       await uploadPhoto(actor, await request.formData()); return respond(await snapshot(actor));

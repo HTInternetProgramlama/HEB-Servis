@@ -39,6 +39,7 @@ export async function uploadPhoto(actor: Actor, form: FormData) {
       if (!profile || profile.role !== actor.role) return fail(403, 'Kullanıcı yetkisi değişti. Yeniden giriş yapın.');
       const current = await readState(client);
       photoJob(current.state, actor, inspectionId, true);
+      await client.query('insert into service_media(vehicle_id,job_id,inspection_id,path,caption,customer_visible,by_name) values($1,$2,$3,$4,$5,$6,$7)', [job.vehicleId,job.id,inspectionId,path,job.inspections.find(i=>i.id===inspectionId)!.item,inspectionShared(job.inspections.find(i=>i.id===inspectionId)!),actor.name]);
       const next = { ...current.state,
         jobs: current.state.jobs.map(j => j.id !== job.id ? j : { ...j, inspections: j.inspections.map(i => i.id === inspectionId ? { ...i, photoPath: path } : i) }),
         audit: [{ id: randomUUID(), at: new Date().toISOString(), by: actor.name, role: actor.role, action: 'Kontrol bulgusuna fotoğraf eklendi', ref: job.no }, ...current.state.audit].slice(0, 1000),

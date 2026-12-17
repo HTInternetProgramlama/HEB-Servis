@@ -41,7 +41,14 @@ async function main() {
     // Foreign keys, CHECK constraints and RLS stay enabled throughout.
     await client.query('alter table estimate_lines disable trigger estimate_lines_locked');
     await client.query('delete from operation_keys');
+    if(Array.isArray(payload.media))await client.query('delete from service_media');
     await writeState(client, before.state, state, before.revision + 1);
+    if(Array.isArray(payload.media))await client.query('insert into service_media select * from json_populate_recordset(null::service_media,$1::json)',[JSON.stringify(payload.media)]);
+    await client.query(`insert into service_media(vehicle_id,job_id,inspection_id,path,caption,customer_visible,by_name,at,origin,attribution)
+      select j.vehicle_id,j.id,i.id,i.photo_path,left(i.item,160),i.customer_visible and i.source<>'Ön değerlendirme',i.by_name,i.at,
+      case when i.note ~* 'temsili|sunum örneği' then 'Temsili örnek' else 'Servis fotoğrafı' end,
+      case when i.note ~* 'temsili|sunum örneği' then i.note else '' end
+      from inspections i join jobs j on j.id=i.job_id where i.photo_path is not null and i.photo_path<>'' on conflict(path) do nothing`);
     await client.query('alter table estimate_lines enable trigger estimate_lines_locked');
   });
   console.log('İş verileri ve fotoğraflar geri yüklendi. Supabase Auth parolaları değiştirilmedi.');

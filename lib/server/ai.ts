@@ -15,7 +15,7 @@ import { inspectionIssue, inspectionResults, type Actor, type State } from '../t
 import { conversationInspectionContext, conversationTurnLimit, entryModes, messageLimit, sameInspectionContext, type ConversationMessage, type EntryMode, type InspectionContext } from '../ai-conversations';
 import { appendConversation, getConversation, requireConversationMode } from './ai-conversations';
 import { completeForm } from './form-completion';
-import { workshopKnowledge } from './workshop-knowledge';
+import { assistantPageContext, workshopKnowledge } from './workshop-knowledge';
 
 const CLAUDE_MODEL = 'claude-opus-5-5';
 /* Bütçe koruması (DeepSeek bakiyesi küçük): kişi başı günlük çağrı, tüm firma için aylık token tavanı.
@@ -62,7 +62,8 @@ const failureText: Record<Failure, string> = {
   network: 'Yapay zekâ servisine ulaşılamadı', invalid: 'Yapay zekâ cevabı beklenen biçimde değildi',
 };
 interface Run<T> { data: T | null; input: number; output: number; model: string; stop?: string }
-interface Provider { engine: 'deepseek' | 'claude'; label: string; model: string; run<T>(system: string, prompt: string, schema: z.ZodType<T>, maxTokens: number, effort: 'low' | 'medium'): Promise<Run<T>> }
+export interface VisionImage { mime: 'image/jpeg' | 'image/png' | 'image/webp'; data: string }
+interface Provider { engine: 'deepseek' | 'claude'; label: string; model: string; run<T>(system: string, prompt: string, schema: z.ZodType<T>, maxTokens: number, effort: 'low' | 'medium', image?: VisionImage): Promise<Run<T>> }
 
 export function deepseek(): Provider | null {
   const key = realKey(process.env.DEEPSEEK_API_KEY);
@@ -71,7 +72,7 @@ export function deepseek(): Provider | null {
   const model = process.env.DEEPSEEK_MODEL || 'deepseek-flash'; // deepseek-chat/reasoner 24.07.2026'da sonlandırıldı
   // Düşünme (reasoning) tokenları max_tokens bütçesinden düşer. Kısa yapılandırılmış görevlerde kapalıdır;
   // 'medium' görevlerde açıktır ve cevap bütçesinin tükenmemesi için ayrı pay eklenir (canlı ölçüm 28.11.2026).
-  const once = async <T,>(system: string, prompt: string, schema: z.ZodType<T>, maxTokens: number, timeoutMs: number, think: boolean): Promise<Run<T>> => {
+  const once = async <T,>(system: string, prompt: string, schema: z.ZodType<T>, maxTokens: number, timeoutMs: number, think: boolean, image?: VisionImage): Promise<Run<T>> => {
     let res: Response;
     try {
       res = await fetch(`${base}/chat/completions`, {
@@ -82,7 +83,7 @@ export function deepseek(): Provider | null {
           ...(think ? {} : { thinking: { type: 'disabled' }, temperature: 0.3 }),
           messages: [
             { role: 'system', content: `${system}\n\nCevabını yalnız aşağıdaki JSON şemasına uyan tek bir JSON nesnesi (json) olarak ver; açıklama veya kod bloğu ekleme.\n${JSON.stringify(z.toJSONSchema(schema))}` },
-            { role: 'user', content: prompt },
+            { role: 'user', content: image ? [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: `data:${image.mime};base64,${image.data}` } }] : prompt },
           ],
         }),
       });
@@ -100,16 +101,16 @@ export function deepseek(): Provider | null {
     engine: 'deepseek', label: 'DeepSeek', model,
     // JSON kipinde nadiren boş/eksik cevap döner; süre kalırsa bir kez yeniden denenir.
     // İki deneme birlikte API rotasının 60 sn sınırının altında kalır; ikinci deneme hata verirse ilk denemenin token kullanımı kaybolmaz.
-    async run<T>(system: string, prompt: string, schema: z.ZodType<T>, maxTokens: number, effort: 'low' | 'medium') {
+    async run<T>(system: string, prompt: string, schema: z.ZodType<T>, maxTokens: number, effort: 'low' | 'medium', image?: VisionImage) {
       // Düşünme modu token tüketimini 3-5 kat artırır; yalnız açıkça istenirse (DEEPSEEK_THINKING=on) kullanılır.
       const think = effort === 'medium' && process.env.DEEPSEEK_THINKING === 'on';
       const deadline = Date.now() + 50_000;
-      const first = await once(system, prompt, schema, maxTokens, 40_000, think);
+      const first = await once(system, prompt, schema, maxTokens, 40_000, think, image);
       const left = deadline - Date.now();
       // Token sınırına takılan cevap aynı bütçeyle yeniden denenmez; yalnız boş/bozuk JSON bir kez tekrarlanır.
       if (first.data || left < 12_000 || first.stop === 'length') return first;
       try {
-        const second = await once(system, prompt, schema, maxTokens, left, think);
+        const second = await once(system, prompt, schema, maxTokens, left, think, image);
         return { ...second, input: first.input + second.input, output: first.output + second.output };
       } catch (e) { return { ...first, stop: `retry-${e instanceof AiFailure ? e.kind : 'error'}` } }
     },
@@ -124,9 +125,9 @@ function claude(): Provider | null {
   const ai = anthropicClient;
   return {
     engine: 'claude', label: 'Claude', model: CLAUDE_MODEL,
-    async run<T>(system: string, prompt: string, schema: z.ZodType<T>, maxTokens: number, effort: 'low' | 'medium') {
+    async run<T>(system: string, prompt: string, schema: z.ZodType<T>, maxTokens: number, effort: 'low' | 'medium', image?: VisionImage) {
       try {
-        const r = await ai.messages.parse({ model: CLAUDE_MODEL, max_tokens: maxTokens, system, output_config: { effort, format: zodOutputFormat(schema) }, messages: [{ role: 'user', content: prompt }] });
+        const r = await ai.messages.parse({ model: CLAUDE_MODEL, max_tokens: maxTokens, system, output_config: { effort, format: zodOutputFormat(schema) }, messages: [{ role: 'user', content: image ? [{ type: 'image', source: { type: 'base64', media_type: image.mime, data: image.data } }, { type: 'text', text: prompt }] : prompt }] });
         return { data: r.stop_reason === 'refusal' ? null : (r.parsed_output as T | null), input: r.usage.input_tokens, output: r.usage.output_tokens, model: r.model, stop: r.stop_reason ?? undefined };
       } catch (e) {
         if (e instanceof Anthropic.AuthenticationError) throw new AiFailure('auth', 401);
@@ -196,7 +197,7 @@ export async function aiUsage(actor: Actor) {
 
 /* ───────── Ortak çağrı: kota, kayıt, hata eşleme ───────── */
 type Outcome<T> = { ok: true; data: T; engine: string } | { ok: false; notice: string };
-async function callModel<T>(actor: Actor, feature: string, system: string, prompt: string, schema: z.ZodType<T>, maxTokens = 3000, effort: 'low' | 'medium' = 'low'): Promise<Outcome<T>> {
+async function callModel<T>(actor: Actor, feature: string, system: string, prompt: string, schema: z.ZodType<T>, maxTokens = 3000, effort: 'low' | 'medium' = 'low', image?: VisionImage): Promise<Outcome<T>> {
   const p = provider();
   if (!p) return { ok: false, notice: 'Yapay zekâ anahtarı tanımlı değil; şablon/kural motoru kullanıldı.' };
   if (await usedToday(actor) >= DAILY_LIMIT) return { ok: false, notice: `Günlük yapay zekâ kotası (${DAILY_LIMIT}) doldu; şablon/kural motoru kullanıldı.` };
@@ -204,7 +205,7 @@ async function callModel<T>(actor: Actor, feature: string, system: string, promp
   // Bilinçli olarak kilitsiz: model cevabı (≤50 sn) beklenirken tek bağlantılı havuz tutulmaz. Eşzamanlı isteklerde tavan en fazla birkaç çağrı aşılabilir.
   const started = Date.now();
   try {
-    const r = await p.run(system, prompt, schema, maxTokens, effort);
+    const r = await p.run(system, prompt, schema, maxTokens, effort, image);
     const usage = { feature, engine: p.engine, input: r.input, output: r.output, ms: Date.now() - started, model: r.model };
     if (!r.data) {
       await record(actor, { ...usage, ok: false, error: r.stop ?? 'parse' });
@@ -217,6 +218,9 @@ async function callModel<T>(actor: Actor, feature: string, system: string, promp
     await record(actor, { feature, engine: p.engine, model: p.model, ms: Date.now() - started, ok: false, error: f.status ? `HTTP ${f.status}` : f.kind });
     return { ok: false, notice: `${failureText[f.kind]}; şablon/kural motoru kullanıldı.` };
   }
+}
+export function runVision<T>(actor: Actor, system: string, prompt: string, schema: z.ZodType<T>, image: VisionImage) {
+  return callModel(actor, 'photo-analysis', system, prompt, schema, 1800, 'low', image);
 }
 
 const TL = (k: number) => (k / 100).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' TL';
@@ -412,18 +416,19 @@ const GuideOut = z.object({
   route: z.string().nullable().describe('Uygunsa site haritasından TEK bir adres (aynen), yoksa null.'),
   label: z.string().describe('Yönlendirme düğmesi metni, en fazla 4 kelime; route null ise boş.'),
 });
-async function guide(actor: Actor, text: unknown, history?: unknown, aliases = false) {
+async function guide(actor: Actor, text: unknown, history?: unknown, aliases = false, pageContext?:unknown) {
   if (typeof text !== 'string' || text.trim().length < 2 || text.length > 300) return fail(400, 'Mesaj 2-300 karakter olmalı.');
   if (await featureToday('guide') >= GUIDE_DAILY) return { answer: 'Asistanın bugünkü yapay zekâ kotası doldu. Aşağıdaki hazır seçenekleri kullanabilirsiniz.', ai: false, engine: 'Yerel' };
   const { state } = await readState();
   const scoped = visibleState(state, actor);
-  const knowledge = workshopKnowledge(scoped, actor, text);
+  const page=assistantPageContext(scoped,actor,pageContext,text);
+  const knowledge = workshopKnowledge(scoped, actor, text,page.context,{},page.section);
   const map = siteMap(actor.role);
   const names = [...state.customers.filter(c => scoped.customers.some(x => x.id === c.id)).map(c => c.name), ...state.users.map(u => u.name)];
   const roleName = { admin: 'yönetici', advisor: 'servis danışmanı', technician: 'teknisyen', customer: 'müşteri' }[actor.role];
   const out = await callModel(actor, 'guide',
     `${state.settings.company.name} oto servis yazılımının site içi yardımcısısın. Kullanıcı: ${roleName}. Türkçe cevap ver; gerekiyorsa kullanıcıyı doğru ekrana yönlendir. Fiyat, tarih veya kayıt bilgisi uydurma; bilmiyorsan ilgili ekrana yönlendir. ${CHAT_STYLE} Site haritası (adres — ekran):\n${map.map(m => `${m.href} — ${m.title}`).join('\n')}`,
-    JSON.stringify({ status: guideContext(scoped, actor), liveWorkshop: knowledge.data, history: knowledge.vault.mask(conversation(history, [])), message: knowledge.vault.mask(text) }), GuideOut, 700);
+    JSON.stringify({ status: page.section==='workshop'?guideContext(scoped, actor):undefined, liveWorkshop: knowledge.data, history: knowledge.vault.mask(conversation(history, [])), message: knowledge.vault.mask(text) }), GuideOut, 1000);
   if (!out.ok) return { answer: 'Şu an yapay zekâya ulaşamadım. Aşağıdaki hazır seçeneklerden birini deneyin.', ai: false, engine: 'Yerel', notice: out.notice };
   const route = allowedRoute(actor.role, out.data.route) ? out.data.route! : null;
   return { answer: (aliases ? out.data.answer : knowledge.vault.restore(out.data.answer)).slice(0, 1200), action: route ? { href: route, label: (out.data.label || map.find(m => m.href === route)!.title).slice(0, 40) } : undefined, ai: true, engine: out.engine };
@@ -533,7 +538,7 @@ export async function conversationTurn(actor: Actor, body: Record<string, unknow
     return { session: { ...session, messages: session.messages.map(message => ({ ...message, text: vault.restore(message.text), details: message.details?.map(vault.restore) })) } };
   }
   if (mode === 'guide') {
-    const out = await guide(actor, body.text.trim(), prior, true);
+    const out = await guide(actor, body.text.trim(), prior, true,body.pageContext);
     const session = await appendConversation(actor, mode, previous, text, { text: masked(out.answer) });
     const vault = workshopKnowledge(visibleState(state, actor), actor, '').vault;
     return { session: { ...session, messages: session.messages.map(message => ({ ...message, text: vault.restore(message.text) })) }, action: out.action, engine: out.engine, ai: out.ai, notice: out.notice };
@@ -578,7 +583,7 @@ export async function assist(actor: Actor, body: Record<string, unknown>) {
   if (body.task === 'message') return message(actor, body);
   if (body.task === 'explain') return explain(actor, body.jobId);
   if (body.task === 'theme') return theme(actor, body.text, body.history, body.current);
-  if (body.task === 'guide') return guide(actor, body.text, body.history);
+  if (body.task === 'guide') return guide(actor, body.text, body.history,false,body.pageContext);
   if (body.task === 'vehicle-draft') return draftVehicle(actor, body.text);
   if (body.task === 'entry-draft') return draftEntry(actor, body.mode, body.text);
   return fail(400, 'Geçersiz yapay zekâ görevi.');

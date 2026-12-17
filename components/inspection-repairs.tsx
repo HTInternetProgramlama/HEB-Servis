@@ -4,6 +4,7 @@ import { can, recordInspectionRepair, recordInspectionRepairWithParts, stockBala
 import { fmtDateTime, parseQty, qtyText, uid } from '@/lib/format';
 import { inspectionIssue, inspectionPending, type Inspection, type Job } from '@/lib/types';
 import { FormAssistant } from './form-assistant';
+import { InspectionPhoto } from './inspection-photo';
 import { Icon } from './icons';
 import { useApp } from './store';
 import { Button, Card, Empty, Field, FormError, Status, useFormRunner } from './ui';
@@ -41,6 +42,7 @@ export function InspectionRepairs({ job, selectedId, onSelect, onOpenChecklist }
       </ul>
     </Card>
     <Card title={selected.item} actions={<Status value={inspectionPending(selected) ? 'Kontrol bekliyor' : selected.result} />}>
+      <InspectionPhoto id={selected.id} hasPhoto={!!selected.photoPath} writable={writable}/>
       <ol className={styles.steps}>
         <li>
           <span className={styles.stepIcon}><Icon name="clipboard" size={16} /></span>

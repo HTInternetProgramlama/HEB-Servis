@@ -1,4 +1,5 @@
 'use client';
+import { vehicleBaseModel } from '@/lib/vehicle-catalog';
 import { detailHref } from '@/lib/routes';
 import { useState } from 'react';
 import Link from 'next/link';
@@ -48,7 +49,7 @@ export default function Workshop() {
                 <Link href={detailHref('/is-emirleri/detay', j.id)} className="board-link">
                   <div className="row-between"><span className="mono small strong">{j.no}</span>{j.status === 'Parça bekliyor' ? <span className="tag orange">Parça bekliyor</span> : null}</div>
                   {v && <div className="board-art"><CarImage vehicle={v} /></div>}
-                  {v && <div className="board-vehicle"><Plate value={v.plate} size="sm" /><span>{v.brand} {v.model}</span></div>}
+                  {v && <div className="board-vehicle"><Plate value={v.plate} size="sm" /><span>{v.brand} {vehicleBaseModel(v.brand,v.model)}</span></div>}
                   <p className="board-complaint">{j.intake.complaint}</p>
                   <div className="row-between"><DueBadge job={j} now={now} />{late && j.status === 'Parça bekliyor' ? <small className="muted">parça gecikmesi</small> : null}</div>
                   <div className="board-meta"><span><Icon name="wrench" size={12} />{serviceName(state, j.serviceId)}</span><span><Icon name="user" size={12} />{staffName(state, j.technicianId).split(' ')[0]}</span><span><Icon name="clock" size={12} />{isoDay(j.promisedAt) === today() ? fmtTime(j.promisedAt) : new Date(j.promisedAt).toLocaleDateString('tr-TR', { day: '2-digit', month: '2-digit' })}</span></div>

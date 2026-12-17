@@ -8,7 +8,7 @@ export interface FormIssue { field: string; label: string; message: string }
 export interface FormDraft {
   values: FormValues; reply: string; missing: FormIssue[]; optional: string[]; warnings: string[];
   summary: { field: string; label: string; value: string }[]; recommendations: string[];
-  at: string; revision?: number; ai: boolean; engine: string; notice?: string;
+  at: string; revision?: number; sources?: string[]; ai: boolean; engine: string; notice?: string;
 }
 export interface FormField { label: string; type?: 'number' | 'boolean' | 'damages' | 'parts' | 'list'; required?: boolean; max?: number; options?: readonly string[] }
 const f = (label: string, extra: Omit<FormField, 'label'> = {}): FormField => ({ label, ...extra });

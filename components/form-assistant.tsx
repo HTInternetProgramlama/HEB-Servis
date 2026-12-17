@@ -116,6 +116,7 @@ export function FormAssistant({ mode, current = {}, context = {}, onApply, place
       <FormError error={error} />
       {draft && <div className={styles.result}>
         <small className="muted">{draft.engine} · güncel veri {new Date(draft.at).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}</small>
+        {!!draft.sources?.length&&<p className="small muted">Bu taslakta okunan bilgiler: {draft.sources.join(' · ')}.</p>}
         {draft.notice && <p className="small muted">{draft.notice}</p>}
         {draft.summary.length > 0 && <><h4>Doldurulacak alanlar</h4><dl>{draftSummary(mode, draft.values, state).map(row => <div key={row.field}><dt>{row.label}</dt><dd>{row.value}</dd></div>)}</dl></>}
         {draft.recommendations.length > 0 && <div><h4>Güncel kayda göre öneriler</h4><ul>{draft.recommendations.map((value, i) => <li key={i}>{value}</li>)}</ul></div>}

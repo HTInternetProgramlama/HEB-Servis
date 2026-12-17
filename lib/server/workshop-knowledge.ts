@@ -4,8 +4,27 @@ import { fold, normalizePlate, today } from '../format';
 import { deliveryInfo } from '../delivery';
 import { maskPersonal } from '../privacy';
 import type { Actor, State } from '../types';
-import type { FormContext, FormValues } from '../form-assistant';
+import type { FormContext, FormMode, FormValues } from '../form-assistant';
 import { visibleState } from './service';
+import { fail } from './errors';
+
+export function assistantPageContext(source:State,actor:Actor,raw:unknown,question:string):{context:FormContext;section:FormMode|'workshop'} {
+  if(raw==null)return {context:{},section:'workshop'};
+  if(typeof raw!=='object'||Array.isArray(raw))return fail(400,'Ekran bağlamı geçersiz.');
+  const {path,id}=raw as {path?:unknown;id?:unknown};
+  if(typeof path!=='string'||path.length>100||(id!=null&&(typeof id!=='string'||id.length>64)))return fail(400,'Ekran bağlamı geçersiz.');
+  const s=visibleState(source,actor),context:FormContext={};
+  let section:FormMode|'workshop'='workshop';
+  if(id&&['/is-emirleri/detay','/portal/servis','/servis-formu'].includes(path)){
+    const job=s.jobs.find(j=>j.id===id);if(!job)return fail(404,'Bu ekranın iş emrine erişiminiz yok.');
+    context.jobId=job.id;context.vehicleId=job.vehicleId;context.customerId=job.customerId;
+    section=/odeme|tahsil|borc|bakiye|sigorta|kasko|teklif|fiyat/.test(fold(question))?'payment':'inspection';
+  }else if(id&&path==='/araclar/detay'){
+    const vehicle=s.vehicles.find(v=>v.id===id);if(!vehicle)return fail(404,'Bu araca erişiminiz yok.');context.vehicleId=vehicle.id;context.customerId=vehicle.customerId;section='vehicle';
+  }else if(path==='/stok')section='stock';
+  else if(path==='/randevular'||path.startsWith('/portal/randevular'))section='appointment';
+  return {context,section};
+}
 
 export function localPersonalFields(raw: string): FormValues {
   const out: FormValues = {};
@@ -61,20 +80,20 @@ export function knowledgeVault(s: State, current: FormValues = {}, raw = '') {
   return { mask, restore, maskValue: <T>(value: T) => deep(value, mask), restoreValue: <T>(value: T) => deep(value, restore) };
 }
 
-export function workshopKnowledge(source: State, actor: Actor, raw: string, context: FormContext = {}, current: FormValues = {}) {
+export function workshopKnowledge(source: State, actor: Actor, raw: string, context: FormContext = {}, current: FormValues = {}, section: FormMode | 'workshop' = 'workshop') {
   const s = visibleState(source, actor);
   const vault = knowledgeVault(s, current, raw);
   const q = fold(raw), tokens = q.split(/[^a-z0-9]+/).filter(word => word.length > 2);
   const score = (text: string) => tokens.reduce((n, word) => n + (fold(text).includes(word) ? 1 : 0), 0);
   const ownerMatches = s.customers.filter(customer => q.includes(fold(customer.name)) || customer.id === context.customerId || customer.id === current.customerId);
-  const selectedVehicle = context.vehicleId ?? current.vehicleId;
-  const relevantVehicles = s.vehicles.map(vehicle => ({ vehicle, score: (vehicle.id === selectedVehicle ? 100 : 0) + (ownerMatches.some(c => c.id === vehicle.customerId) ? 20 : 0) + score(`${vehicle.plate} ${vehicle.brand} ${vehicle.model}`) })).filter(v => v.score > 0).sort((a, b) => b.score - a.score).slice(0, 16).map(v => v.vehicle);
+  const selectedVehicle = context.vehicleId ?? current.vehicleId ?? s.jobs.find(j=>j.id===context.jobId)?.vehicleId;
+  const relevantVehicles = s.vehicles.map(vehicle => ({ vehicle, score: (vehicle.id === selectedVehicle ? 100 : 0) + (ownerMatches.some(c => c.id === vehicle.customerId) ? 20 : 0) + score(`${vehicle.plate} ${vehicle.brand} ${vehicle.model}`) })).filter(v => v.score > 0&&(!selectedVehicle||v.vehicle.id===selectedVehicle)).sort((a, b) => b.score - a.score).slice(0, 16).map(v => v.vehicle);
   const active = s.jobs.filter(job => !['Teslim edildi', 'İptal'].includes(job.status));
   const techs = s.users.filter(user => user.active && user.role === 'technician').map(user => ({ id: user.id, name: user.name,
     openJobs: active.filter(job => job.technicianId === user.id && job.status !== 'Teslime hazır').length,
     urgentJobs: active.filter(job => job.technicianId === user.id && job.priority === 'Acil').length,
   })).sort((a, b) => a.openJobs - b.openJobs || a.urgentJobs - b.urgentJobs || a.name.localeCompare(b.name, 'tr'));
-  const financial = can(actor, 'payment.read') || actor.role === 'customer';
+  const financial = (can(actor, 'payment.read') || actor.role === 'customer') && ['workshop','insurance','line','payment','delivery','note'].includes(section);
   const jobView = (job: State['jobs'][number]) => ({ id: job.id, no: job.no, vehicleId: job.vehicleId, customerId: job.customerId,
     vehicle: s.vehicles.find(v => v.id === job.vehicleId)?.plate, status: job.status, service: s.settings.services.find(service => service.id === job.serviceId)?.name,
     technician: s.users.find(user => user.id === job.technicianId)?.name, promisedAt: job.promisedAt, delivery: deliveryInfo(job).label, priority: job.priority ?? 'Normal',
@@ -85,7 +104,7 @@ export function workshopKnowledge(source: State, actor: Actor, raw: string, cont
   const inspection = target?.inspections.find(row => row.id === context.inspectionId);
   const stock = (s.repairStock ?? s.stockItems?.filter(item => item.active).map(item => ({ ...item, balance: stockBalance(s, item.id) })) ?? []).map(item => ({ id: item.id, code: item.code, name: item.name, unit: item.unit, available: item.balance / 100 }));
   const relevantCustomers = s.customers.filter(c => ownerMatches.some(o => o.id === c.id) || relevantVehicles.some(v => v.customerId === c.id));
-  return { vault, techs, data: vault.maskValue({
+  const data = {
     timestamp: new Date().toISOString(), timezone: 'Europe/Istanbul', today: today(), role: actor.role, selectedContext: context,
     company: { name: s.settings.company.name, branch: s.settings.company.branch, phone: s.settings.company.phone, email: s.settings.company.email, address: s.settings.company.address },
     hours: { start: s.settings.workStart, end: s.settings.workEnd, lunchStart: s.settings.breakStart, lunchEnd: s.settings.breakEnd, workDays: s.settings.workDays, dailyCapacity: s.settings.dailyCapacity },
@@ -95,10 +114,25 @@ export function workshopKnowledge(source: State, actor: Actor, raw: string, cont
     services: s.settings.services, resources: s.settings.resources.filter(r => r.active), technicians: techs,
     customers: relevantCustomers.map(c => ({ id: c.id, name: c.name, kind: c.kind })),
     vehicles: relevantVehicles.map(v => ({ id: v.id, customerId: v.customerId, plate: v.plate, brand: v.brand, model: v.model, year: v.year, km: v.km, fuel: v.fuel, transmission: v.transmission, color: v.color, warrantyUntil: v.warrantyUntil, warrantyKm: v.warrantyKm })),
-    targetJob: target && jobView(target), targetInspection: inspection && { item: inspection.item, result: inspection.result, note: inspection.note, actionNote: inspection.actionNote, source: inspection.source, repair: inspection.repair }, activeJobs: active.slice(0, 100).map(jobView),
+    targetJob: target && {...jobView(target),checks:target.inspections.map(i=>({item:i.item,result:i.result,note:i.note,source:i.source,repair:i.repair?.note,verification:i.repair?.verification?.note}))}, targetInspection: inspection && { item: inspection.item, result: inspection.result, note: inspection.note, actionNote: inspection.actionNote, source: inspection.source, repair: inspection.repair }, activeJobs: active.slice(0, 100).map(jobView),
     recentVehicleHistory: relevantVehicles.length ? s.jobs.filter(j => relevantVehicles.some(v => v.id === j.vehicleId) && !active.some(a => a.id === j.id)).slice(-8).map(jobView) : [],
+    vehicleVisits: selectedVehicle ? s.jobs.filter(j=>j.vehicleId===selectedVehicle).map(jobView) : [],
     appointments: s.appointments.filter(a => a.date >= today() && a.status !== 'İptal').slice(0, 60),
     catalog: can(actor, 'estimate.write') ? s.catalog.filter(c => c.active).map(c => ({ ...c, unitPrice: c.unitPrice / 100 })) : [], stock, selectedStock: stock.find(item => item.id === context.itemId),
     note: 'Listeler rolün izin verdiği kayıtlardır. Tutarlar TL, miktarlar normal birimdedir. Kayıt dışı bilgi ve uygunluğu bilinmeyen çalışma saatleri uydurulamaz. REF yer tutucularını aynen koru; sunucu kullanıcıya göstermeden geri çözer.',
-  }) };
+  };
+  const global=section==='workshop', intake=section==='intake', appointment=section==='appointment';
+  const needsVehicle=global||['customer','vehicle','intake','appointment','inspection','repair','verify','delivery','note'].includes(section);
+  const needsStock=['repair','stock','movement'].includes(section)||(global&&/stok|parca|filtre|balata|sarf/.test(q));
+  const needsCatalog=section==='line'||global&&/fiyat|teklif|katalog|ucret/.test(q);
+  const sources=[...(needsVehicle?['İlgili müşteri ve araç kaydı']:[]),...(target?['Seçili iş emri ve kontrol kaydı']:[]),...(global||intake?['Teknisyen iş yükleri']:[]),...(global||intake||appointment?['Mesai ve hizmetler']:[]),...(global||appointment?['Güncel randevular']:[]),...(needsStock?['Stok miktarları']:[]),...(needsCatalog?['Parça / işçilik kataloğu']:[]),...(financial?['Yetkili ödeme / sigorta özeti']:[])];
+  return {vault,techs,sources,data:vault.maskValue({...data,
+    section, sources, retrieval:{activeJobsTotal:global?active.length:undefined,activeJobsIncluded:global?Math.min(active.length,100):0,appointmentsLimited:global&&data.appointments.length===60},
+    totals:global?data.totals:undefined,technicians:global||intake?data.technicians:[],
+    hours:global||intake||appointment?data.hours:undefined,services:global||intake||appointment?data.services:[],resources:global||appointment?data.resources:[],
+    customers:needsVehicle?data.customers:[],vehicles:needsVehicle?data.vehicles:[],
+    activeJobs:global?data.activeJobs:[],appointments:global||appointment?data.appointments:[],
+    recentVehicleHistory:needsVehicle?data.recentVehicleHistory:[],stock:needsStock?data.stock:[],selectedStock:needsStock?data.selectedStock:undefined,catalog:needsCatalog?data.catalog:[],
+    vehicleVisits:needsVehicle?data.vehicleVisits:[],
+  })};
 }

@@ -37,6 +37,7 @@ function Widget({ state, actor }: { state: State; actor: Actor }) {
   const input = useRef<HTMLInputElement>(null);
   const fab = useRef<HTMLButtonElement>(null);
   const sessionId = useRef<string | undefined>(undefined);
+  const lastPage=useRef('');
   const chips = intentsFor(actor).slice(0, actor.role === 'customer' ? 5 : 7);
 
   useEffect(() => {
@@ -95,13 +96,15 @@ function Widget({ state, actor }: { state: State; actor: Actor }) {
     }
     setBusy(true);
     try {
+      const pageContext={path:window.location.pathname,id:new URLSearchParams(window.location.search).get('id')??undefined};
+      const pageKey=JSON.stringify(pageContext);if(pageKey!==lastPage.current){sessionId.current=undefined;lastPage.current=pageKey;}
       if (actor.role !== 'customer') {
-        const d = await sendConversationMessage('guide', q, sessionId.current);
+        const d = await sendConversationMessage('guide', q, sessionId.current,undefined,pageContext);
         sessionId.current = d.session.id;
         push({ from: 'bot', text: d.session.messages.at(-1)!.text, actions: d.action ? [d.action] : undefined, engine: d.ai ? d.engine : 'Hazır cevap', notice: d.notice });
         return;
       }
-      const r = await fetch('/api/ai/assist', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ task: 'guide', text: q, history: msgs.filter(m => m.text).slice(-6).map(m => ({ role: m.from === 'user' ? 'user' : 'assistant', text: [m.text, ...(m.lines ?? [])].join(' ') })) }) });
+      const r = await fetch('/api/ai/assist', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ task: 'guide', text: q,pageContext, history: msgs.filter(m => m.text).slice(-6).map(m => ({ role: m.from === 'user' ? 'user' : 'assistant', text: [m.text, ...(m.lines ?? [])].join(' ') })) }) });
       const d = await r.json(); if (!r.ok) throw new Error(d.error || 'İstek tamamlanamadı.');
       push({ from: 'bot', text: d.answer, actions: d.action ? [d.action] : undefined, engine: d.ai ? d.engine : 'Hazır cevap', notice: d.notice });
     } catch (e) { push({ from: 'bot', text: e instanceof Error ? e.message : 'İstek tamamlanamadı.', engine: 'Hata' }) }

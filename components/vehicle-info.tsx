@@ -3,6 +3,7 @@ import { warrantyStatus } from '@/lib/warranty';
 import { colorTone } from '@/lib/vehicle-colors';
 import { today, km } from '@/lib/format';
 import { Icon } from './icons';
+import { vehicleBaseModel } from '@/lib/vehicle-catalog';
 
 export function WarrantyBadge({ vehicle, activeOnly = false }: { vehicle: Vehicle; activeOnly?: boolean }) {
   const { status } = warrantyStatus(vehicle, today());
@@ -14,8 +15,10 @@ export function WarrantyBadge({ vehicle, activeOnly = false }: { vehicle: Vehicl
   </span>;
 }
 
-export function VehicleInfo({ vehicle: v }: { vehicle: Vehicle }) {
+export function VehicleInfo({ vehicle: v, showEngine=false }: { vehicle: Vehicle; showEngine?:boolean }) {
+  const base=vehicleBaseModel(v.brand,v.model);
   return <div className="small vehicle-info" style={{ display: 'grid', gap: 6, minWidth: 0 }}>
+    {showEngine&&<span><b>Motor / versiyon:</b> {base===v.model?'Belirtilmedi':v.model.replace(base,'').trim()||v.model}</span>}
     <span className="vi-specs">{v.fuel} · {v.transmission} · {km(v.km)}</span>
     <span style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
       <span className="vi-color" style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>

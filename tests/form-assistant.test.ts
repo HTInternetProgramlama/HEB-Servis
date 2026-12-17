@@ -145,13 +145,13 @@ test('güncel atölye bağlamı şirket, mesai, iş yükü, stok ve sigortayı r
   const s = seed(), tech = s.users.find(u => u.role === 'technician')!;
   const knowledge = workshopKnowledge(s, admin, 'Serviste hangi işler var?');
   assert.equal(knowledge.data.company.name, s.settings.company.name);
-  assert.equal(knowledge.data.hours.start, s.settings.workStart);
+  assert.equal(knowledge.data.hours!.start, s.settings.workStart);
   assert.ok(knowledge.data.technicians.length);
   assert.ok(knowledge.data.activeJobs.length);
   const actor: Actor = { role: 'technician', userId: tech.id, name: tech.name };
   const scoped = visibleState(s, actor);
   const own = workshopKnowledge(s, actor, 'İşlerimi göster.');
-  assert.equal(own.data.totals.vehicles, scoped.vehicles.length);
+  assert.equal(own.data.totals!.vehicles, scoped.vehicles.length);
   assert.ok(own.data.activeJobs.every(j => !('balance' in j)));
   const vault = knowledgeVault(s);
   const masked = vault.mask(`${s.customers[0].name} · ${s.vehicles[0].plate}`);
