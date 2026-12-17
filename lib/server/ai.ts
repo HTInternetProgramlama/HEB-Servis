@@ -14,6 +14,8 @@ import { allowedRoute, guideContext, siteMap } from '../assistant';
 import { inspectionIssue, inspectionResults, type Actor, type State } from '../types';
 import { conversationInspectionContext, conversationTurnLimit, entryModes, messageLimit, sameInspectionContext, type ConversationMessage, type EntryMode, type InspectionContext } from '../ai-conversations';
 import { appendConversation, getConversation, requireConversationMode } from './ai-conversations';
+import { completeForm } from './form-completion';
+import { workshopKnowledge } from './workshop-knowledge';
 
 const CLAUDE_MODEL = 'claude-opus-5-5';
 /* Bütçe koruması (DeepSeek bakiyesi küçük): kişi başı günlük çağrı, tüm firma için aylık token tavanı.
@@ -264,15 +266,16 @@ function snapshotFacts(state: St) {
     ...openJobs.slice(0, 25).map(j => { const v = state.vehicles.find(x => x.id === j.vehicleId); return `- ${j.no} | ${v ? `${v.brand} ${v.model} ${v.year}` : '?'} | ${serviceName(state, j.serviceId)} | ${j.status} | ${staffName(state, j.technicianId)} | ${fmtDay(j.promisedAt)}${isUrgent(j) ? " | ACİL" : ""}` }),
   ];
 }
-async function ask(actor: Actor, question: unknown, history?: unknown) {
+async function ask(actor: Actor, question: unknown, history?: unknown, aliases = false) {
   if (!can(actor, 'reports.read')) return fail(403, 'Bu işlem için yetkiniz yok.');
   if (typeof question !== 'string' || question.trim().length < 2 || question.length > 500) return fail(400, 'Mesaj 2-500 karakter olmalı.');
   const { state } = await readState();
   const facts = snapshotFacts(state);
+  const knowledge = workshopKnowledge(visibleState(state, actor), actor, question.trim());
   const out = await callModel(actor, 'ask', `Sen bir araç servisinin operasyon asistanısın. Yalnız verilen özet veriye dayanarak Türkçe cevap ver.
-Veride olmayan bir şeyi uydurma; bilinmiyorsa açıkça söyle. Müşteri kişisel verisi sana verilmez ve isteme. ${CHAT_STYLE}`, `Atölye verisi:\n${facts.join('\n')}\n\n${conversation(history, state.customers.map(c => c.name))}Yeni mesaj: """${maskPersonal(question.trim(), state.customers.map(c => c.name))}"""`, Answer, 900);
-  if (out.ok) return { ...out.data, engine: out.engine, ai: true };
-  return { answer: 'Yapay zekâ bağlı olmadığı için soruyu yorumlayamadım; atölyenin güncel özeti aşağıda.', highlights: facts.slice(1, 9), actions: [], engine: 'Özet motoru', ai: false, notice: out.notice };
+Veride olmayan bir şeyi uydurma; bilinmiyorsa açıkça söyle. REF yer tutucularını aynen koru, sunucu geri çözecek. Sigorta payını müşterinin borcu gibi söyleme. ${CHAT_STYLE}`, JSON.stringify({ facts: knowledge.vault.maskValue(facts), liveWorkshop: knowledge.data, history: knowledge.vault.mask(conversation(history, [])), question: knowledge.vault.mask(question.trim()) }), Answer, 1200);
+  if (out.ok) return { ...(aliases ? out.data : knowledge.vault.restoreValue(out.data)), engine: out.engine, ai: true };
+  return { answer: 'Güncel servis kayıtlarını aşağıda özetledim. Ayrıntılı yorum için tekrar deneyebilirsiniz.', highlights: (aliases ? knowledge.vault.maskValue(facts) : facts).slice(1, 9), actions: [], engine: 'Özet motoru', ai: false, notice: out.notice };
 }
 
 /* ───────── 2) Müşteri mesajı ───────── */
@@ -409,20 +412,21 @@ const GuideOut = z.object({
   route: z.string().nullable().describe('Uygunsa site haritasından TEK bir adres (aynen), yoksa null.'),
   label: z.string().describe('Yönlendirme düğmesi metni, en fazla 4 kelime; route null ise boş.'),
 });
-async function guide(actor: Actor, text: unknown, history?: unknown) {
+async function guide(actor: Actor, text: unknown, history?: unknown, aliases = false) {
   if (typeof text !== 'string' || text.trim().length < 2 || text.length > 300) return fail(400, 'Mesaj 2-300 karakter olmalı.');
   if (await featureToday('guide') >= GUIDE_DAILY) return { answer: 'Asistanın bugünkü yapay zekâ kotası doldu. Aşağıdaki hazır seçenekleri kullanabilirsiniz.', ai: false, engine: 'Yerel' };
   const { state } = await readState();
   const scoped = visibleState(state, actor);
+  const knowledge = workshopKnowledge(scoped, actor, text);
   const map = siteMap(actor.role);
   const names = [...state.customers.filter(c => scoped.customers.some(x => x.id === c.id)).map(c => c.name), ...state.users.map(u => u.name)];
   const roleName = { admin: 'yönetici', advisor: 'servis danışmanı', technician: 'teknisyen', customer: 'müşteri' }[actor.role];
   const out = await callModel(actor, 'guide',
     `${state.settings.company.name} oto servis yazılımının site içi yardımcısısın. Kullanıcı: ${roleName}. Türkçe cevap ver; gerekiyorsa kullanıcıyı doğru ekrana yönlendir. Fiyat, tarih veya kayıt bilgisi uydurma; bilmiyorsan ilgili ekrana yönlendir. ${CHAT_STYLE} Site haritası (adres — ekran):\n${map.map(m => `${m.href} — ${m.title}`).join('\n')}`,
-    `Durum: ${guideContext(scoped, actor)}\n${conversation(history, names)}Yeni mesaj: «${maskPersonal(text.slice(0, 300), names)}»`, GuideOut, 300);
+    JSON.stringify({ status: guideContext(scoped, actor), liveWorkshop: knowledge.data, history: knowledge.vault.mask(conversation(history, [])), message: knowledge.vault.mask(text) }), GuideOut, 700);
   if (!out.ok) return { answer: 'Şu an yapay zekâya ulaşamadım. Aşağıdaki hazır seçeneklerden birini deneyin.', ai: false, engine: 'Yerel', notice: out.notice };
   const route = allowedRoute(actor.role, out.data.route) ? out.data.route! : null;
-  return { answer: out.data.answer.slice(0, 500), action: route ? { href: route, label: (out.data.label || map.find(m => m.href === route)!.title).slice(0, 40) } : undefined, ai: true, engine: out.engine };
+  return { answer: (aliases ? out.data.answer : knowledge.vault.restore(out.data.answer)).slice(0, 1200), action: route ? { href: route, label: (out.data.label || map.find(m => m.href === route)!.title).slice(0, 40) } : undefined, ai: true, engine: out.engine };
 }
 
 const entryDraft = z.object({
@@ -521,16 +525,18 @@ export async function conversationTurn(actor: Actor, body: Record<string, unknow
   const masked = (value: string) => maskPersonal(value, names);
   const prior = history.slice(-8).map(({ role, text }) => ({ role, text }));
   if (mode === 'ask') {
-    const out = await ask(actor, text, prior);
+    const out = await ask(actor, body.text.trim(), prior, true);
     const session = await appendConversation(actor, mode, previous, text, {
       text: masked(out.answer), details: [...out.highlights, ...out.actions].slice(0, 12).map(line => masked(line).slice(0, 500)),
     });
-    return { session };
+    const vault = workshopKnowledge(visibleState(state, actor), actor, '').vault;
+    return { session: { ...session, messages: session.messages.map(message => ({ ...message, text: vault.restore(message.text), details: message.details?.map(vault.restore) })) } };
   }
   if (mode === 'guide') {
-    const out = await guide(actor, text, prior);
+    const out = await guide(actor, body.text.trim(), prior, true);
     const session = await appendConversation(actor, mode, previous, text, { text: masked(out.answer) });
-    return { session, action: out.action, engine: out.engine, ai: out.ai, notice: out.notice };
+    const vault = workshopKnowledge(visibleState(state, actor), actor, '').vault;
+    return { session: { ...session, messages: session.messages.map(message => ({ ...message, text: vault.restore(message.text) })) }, action: out.action, engine: out.engine, ai: out.ai, notice: out.notice };
   }
   const context = inspectionContext ? readInspectionContext(state, actor, inspectionContext, names) : undefined;
   const reply = await suggestEntry(actor, mode, text, names, history, context);
@@ -564,6 +570,10 @@ async function draftVehicle(actor: Actor, raw: unknown) {
 }
 
 export async function assist(actor: Actor, body: Record<string, unknown>) {
+  if (body.task === 'form-draft') {
+    const { state, revision } = await readState();
+    return completeForm(visibleState(state, actor), actor, body, (system, prompt, schema, tokens) => callModel(actor, 'form-draft', system, prompt, schema, tokens), revision);
+  }
   if (body.task === 'ask') return ask(actor, body.question, body.history);
   if (body.task === 'message') return message(actor, body);
   if (body.task === 'explain') return explain(actor, body.jobId);

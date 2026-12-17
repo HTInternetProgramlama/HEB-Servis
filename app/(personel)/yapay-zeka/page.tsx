@@ -122,7 +122,7 @@ function useRunner<T>(onDone: () => void) {
 
 const examples = ['Bugün hangi işler gecikmede ve neden önemli?', 'Son 30 günde en çok gelir getiren hizmet hangisi?', 'Teknisyenlerin iş yükü dengeli mi?', 'Atölyenin genel durumu hakkında ne düşünüyorsun?'];
 function Ask({ onDone }: { onDone: () => void }) {
-  return <Card title="Atölyeye sor" sub="Cevaplar sistemdeki özet verilere dayanır." flush>
+  return <Card title="Atölyeye sor" sub="Güncel işler, araçlar, teknisyen yükü, randevular, stok ve ödeme durumunu birlikte değerlendirin." flush>
     <AiConversation mode="ask" suggestions={examples} onSent={onDone} />
   </Card>;
 }

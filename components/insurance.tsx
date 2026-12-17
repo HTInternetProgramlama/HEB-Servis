@@ -5,6 +5,7 @@ import { Button, Card, Field, FormError, KV, Modal, useFormRunner } from './ui';
 import { approvedEstimate, can, insuranceBalances, saveInsuranceClaim } from '@/lib/commands';
 import { money, moneyInput, parseMoney, today } from '@/lib/format';
 import { insuranceDocuments, insuranceKinds, insuranceStatuses, type InsuranceInput, type Job } from '@/lib/types';
+import { FormAssistant } from './form-assistant';
 
 export function InsuranceSummary({ job }: { job: Job }) {
   const claim = job.insurance;
@@ -64,6 +65,11 @@ function InsuranceForm({ job, onClose }: { job: Job; onClose: () => void }) {
       }, onClose);
     }}>
       <FormError error={error} />
+      <FormAssistant mode="insurance" context={{ jobId: job.id }} current={{ status, documents, approvedAmount: Number(amount.replace(/\./g, '').replace(',', '.')) || 0 }} onApply={draft => {
+        if (typeof draft.status === 'string' && (insuranceStatuses as readonly string[]).includes(draft.status)) setStatus(draft.status as InsuranceInput['status']);
+        if (typeof draft.approvedAmount === 'number') setAmount(moneyInput(Math.round(draft.approvedAmount * 100)));
+        if (Array.isArray(draft.documents)) setDocuments(draft.documents as string[]);
+      }} placeholder="Ör. Kasko, Sunum Sigorta; dosya DEMO-101. Eksper raporu bekleniyor, ruhsat ve tutanak alındı. Muafiyet açıklamasını da yaz." />
       <div className="grid-2">
         <Field label="Dosya türü"><select name="kind" defaultValue={claim?.kind ?? 'Kasko'}>{insuranceKinds.map(kind => <option key={kind}>{kind}</option>)}</select></Field>
         <Field label="Dosya durumu"><select value={status} onChange={e => { setStatus(e.target.value as InsuranceInput['status']); if (e.target.value !== 'Onaylandı') setAmount('0'); }}>{insuranceStatuses.map(value => <option key={value}>{value}</option>)}</select></Field>

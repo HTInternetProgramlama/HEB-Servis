@@ -4,8 +4,10 @@ import {
 } from '../ai-conversations';
 import { can } from '../rules';
 import type { Actor } from '../types';
-import { db } from './database';
+import { db, readState } from './database';
 import { fail } from './errors';
+import { visibleState } from './service';
+import { knowledgeVault } from './workshop-knowledge';
 
 type SummaryRow = Omit<ConversationSummary, 'updatedAt'> & { updated_at: Date };
 type ConversationRow = SummaryRow & Pick<Conversation, 'messages'>;
@@ -42,6 +44,11 @@ export async function getConversation(actor: Actor, id: unknown): Promise<Conver
     'select id,mode,title,updated_at,messages from ai_conversations where id=$1 and user_id=$2', [id, actor.userId]);
   if (!row) return fail(404, 'Sohbet bulunamadı.');
   requireConversationMode(actor, row.mode);
+  if (row.mode === 'ask' || row.mode === 'guide') {
+    const { state } = await readState();
+    const vault = knowledgeVault(visibleState(state, actor));
+    return { ...conversation(row), messages: row.messages.map(message => ({ ...message, text: vault.restore(message.text), details: message.details?.map(vault.restore) })) };
+  }
   return conversation(row);
 }
 

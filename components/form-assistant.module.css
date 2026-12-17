@@ -1,0 +1,15 @@
+.root { margin: 8px 0; min-width: 0 }
+.panel { margin-top: 10px; padding: 16px; border: 1px solid var(--line); border-radius: var(--radius, 12px); background: var(--surface); display: grid; gap: 12px; min-width: 0 }
+.panel p { margin: 0; overflow-wrap: anywhere }
+.history { max-height: 210px; overflow: auto; display: grid; gap: 9px; font-size: 13px; padding: 10px; background: var(--bg); border-radius: 8px }
+.result { display: grid; gap: 12px; min-width: 0 }
+.result h4 { font-size: 13px; margin: 0 0 7px }
+.result dl { margin: 0; display: grid; gap: 5px; font-size: 12px }
+.result dl>div { display: grid; grid-template-columns: minmax(90px, .7fr) minmax(0, 1.3fr); gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--line) }
+.result dt { color: var(--muted) }
+.result dd { margin: 0; overflow-wrap: anywhere }
+.result ul { margin: 0; padding-left: 20px; font-size: 12px; display: grid; gap: 5px }
+.missing,.warning { padding: 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg) }
+.warning { border-left: 3px solid var(--warn, #bf7c1d) }
+.missing { border-left: 3px solid var(--accent) }
+@media(max-width:520px) { .panel { padding: 12px } .result dl>div { grid-template-columns: 1fr; gap: 2px } }

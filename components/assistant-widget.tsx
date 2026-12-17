@@ -28,7 +28,7 @@ function Widget({ state, actor }: { state: State; actor: Actor }) {
   const [open, setOpen] = useState(false);
   const [history, setHistory] = useState<ConversationHistoryRequest | null>(null);
   const historyTrigger = useRef<HTMLElement | null>(null);
-  const [mode, setMode] = useState<Mode>('local');
+  const [mode, setMode] = useState<Mode>('deepseek');
   const [ai, setAi] = useState<boolean | null>(null);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -59,7 +59,7 @@ function Widget({ state, actor }: { state: State; actor: Actor }) {
     });
   }
 
-  useEffect(() => { try { if (localStorage.getItem(MODE_KEY) === 'deepseek') setMode('deepseek') } catch { /* gizli sekme */ } }, []);
+  useEffect(() => { try { const stored = localStorage.getItem(MODE_KEY); if (stored === 'local' || stored === 'deepseek') setMode(stored) } catch { /* gizli sekme */ } }, []);
   useEffect(() => { if (open && ai === null) fetch('/api/ai/available').then(r => r.ok ? r.json() : null).then(d => setAi(!!d?.configured)).catch(() => setAi(false)) }, [open, ai]);
   useEffect(() => { list.current?.scrollTo({ top: list.current.scrollHeight }) }, [msgs, busy]);
   useEffect(() => { if (open) input.current?.focus() }, [open]);
@@ -86,7 +86,8 @@ function Widget({ state, actor }: { state: State; actor: Actor }) {
     input.current?.focus();
     const hit = matchIntent(actor, q);
     // DeepSeek modunda da güçlü eşleşme yerelde cevaplanır; bütçe yalnız gerçekten gereken sorulara harcanır.
-    if (hit && (mode === 'local' || hit.score >= 2)) { reply(hit.intent.run(state, actor, q, Date.now())); return; }
+    const simpleShortcut = q.split(/\s+/).length <= 4 && !/neden|yorum|oner|öner|karşılaştır|karsilastir|ayrınt|ayrint|hangi|nasıl|nasil/i.test(q);
+    if (hit && (mode === 'local' || simpleShortcut && hit.score >= 2)) { reply(hit.intent.run(state, actor, q, Date.now())); return; }
     if (mode === 'local' || !ai) {
       if (hit) { reply(hit.intent.run(state, actor, q, Date.now())); return; }
       push({ from: 'bot', text: ai ? 'Bunu hazır seçeneklerle cevaplayamadım. Yukarıdan DeepSeek modunu seçerseniz yapay zekâya sorabilirim.' : 'Bunu hazır seçeneklerle cevaplayamadım. Aşağıdaki seçeneklerden birini deneyin.', engine: 'Hazır cevap' });

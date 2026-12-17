@@ -17,7 +17,7 @@ import { ShareSheet } from '@/components/share-sheet';
 import { DeliveryPlan, DueBadge, PriorityBadge } from '@/components/delivery';
 import { estimateMessage } from '@/lib/share';
 import { DamageMap, DeliveryForm, EvaluationForm, FuelGauge, LineForm } from '@/components/forms';
-import { EntryAssistant } from '@/components/entry-assistant';
+import { FormAssistant } from '@/components/form-assistant';
 import {
   addInspection, completeInspection, allowedMoves, amountDue, amountPaid, approvedEstimate, balance, can, createEstimateDraft, decideEstimate, estimateTotals,
   latestEstimate, lineTotals, moveJob, reassignJob, removeLine, sendEstimate, serviceName, setEstimateNote, staffName, technicians, toggleInspectionVisibility, insuranceBalances,
@@ -262,7 +262,7 @@ function Inspections({ job, onOpenRepair }: { job: Job; onOpenRepair: (inspectio
           <Field label="Sonuç" hint={entry.result === 'Acil' ? 'Teknik aciliyeti kaydeder. Atölye önceliğini servis danışmanı belirler.' : undefined}><select name="result" required value={entry.result} onChange={e => setEntry({ ...entry, result: e.target.value })}><option value="" disabled>Sonuç seçin</option>{inspectionResults.map(result => <option key={result}>{result}</option>)}</select></Field>
           <Field label="Ölçüm / açıklama" wide><input name="note" maxLength={600} value={entry.note} onChange={e => setEntry({ ...entry, note: e.target.value })} placeholder="Ör. 3 mm, sol ön disk çizik" /></Field>
         </div>
-        <EntryAssistant key={entryVersion} mode="inspection" currentText={[entry.item, entry.note].filter(Boolean).join('\n')} onAccept={draft => setEntry({ ...draft, result: draft.result ?? '' })} />
+        <FormAssistant key={entryVersion} mode="inspection" context={{ jobId: job.id }} current={entry} onApply={draft => setEntry(previous => ({ item: typeof draft.item === 'string' ? draft.item : previous.item, note: typeof draft.note === 'string' ? draft.note : previous.note, result: typeof draft.result === 'string' ? draft.result : previous.result }))} placeholder="Ör. Sol ön balata 3 mm ölçüldü, takip edilmeli; lastik basınçları ayarlandı, müşteriye açık olsun." />
         <Field label="Kontrol sırasında yapılan işlem (isteğe bağlı)"><input name="actionNote" maxLength={300} placeholder="Ör. Lastik basınçları ayarlandı." /></Field>
         <datalist id="check-items">{['Ön fren balata kalınlığı', 'Arka fren balata kalınlığı', 'Fren diski yüzeyi', 'Fren hidroliği seviyesi ve nem oranı', 'Lastik diş derinliği', 'Akü sağlık testi', 'Motor yağı seviyesi', 'Soğutma sıvısı seviyesi', 'Ön düzen boşlukları', 'Amortisörler', 'Silecekler', 'Aydınlatma', 'Egzoz sistemi', 'OBD arıza kodları'].map(x => <option key={x} value={x} />)}</datalist>
         <div className="row-between"><label className="check"><input type="checkbox" name="visible" defaultChecked /> Müşteriye açık</label><button className="btn primary" disabled={busy}>Bulguyu kaydet</button></div>
@@ -306,6 +306,7 @@ function InspectionResultForm({ job, inspection, onClose }: { job: Job; inspecti
     }}>
       <p><strong>{inspection.item}</strong></p>
       <FormError error={error} />
+      <FormAssistant mode="inspection" context={{ jobId: job.id, inspectionId: inspection.id }} current={{ item: inspection.item }} placeholder="Ör. Kontrol tamamlandı, ölçüm normal, sorun görülmedi. Yapılan işlemi ve sonucu belirtin." />
       <Field label="Muayene sonucu" hint="Acil bulguyu kaydettiğinizde atölye önceliğini servis danışmanı ayrıca değerlendirebilir.">
         <select name="result" required defaultValue="">
           <option value="" disabled>Sonuç seçin</option>

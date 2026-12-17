@@ -9,6 +9,7 @@ import { recordPayment as checkPayment } from '@/lib/rules';
 import { money, moneyInput, parseMoney, plateText, uid } from '@/lib/format';
 import { receiptMessage } from '@/lib/share';
 import type { Job, PaymentMethod, PaymentPayer } from '@/lib/types';
+import { FormAssistant } from './form-assistant';
 
 type Phase = 'form' | 'device' | 'done';
 interface Draft { amount: number; method: PaymentMethod; payer: PaymentPayer; note: string; at: string; auth: string; ref: string; last4: string }
@@ -54,6 +55,10 @@ export function PaymentForm({ open, onClose, job }: { open: boolean; onClose: ()
   return <Modal open={open} closeLocked={phase === 'device'} onClose={onClose} title={title} sub={`${job.no} · ${plateText(vehicle.plate)} · kalan ${money(open_)}`} width={phase === 'form' ? 500 : 860}>
     {phase === 'form' && <form className="form" onSubmit={start}>
       <FormError error={error} />
+      <FormAssistant mode="payment" context={{ jobId: job.id }} current={{ payer, method }} onApply={draft => {
+        if (draft.payer === 'Müşteri' || draft.payer === 'Sigorta') setPayer(draft.payer);
+        if (draft.method === 'Nakit' || draft.method === 'Kredi kartı' || draft.method === 'Havale/EFT') setMethod(draft.method);
+      }} placeholder="Ör. Müşteriden 2.000 TL havale geldi, dekont DEMO-101. Ya da sigorta şirketinden gelen ödemeyi belirtin." />
       <Field label="Ödemeyi yapan" hint={`${payer === 'Sigorta' ? 'Sigorta şirketinden' : 'Müşteriden'} kalan: ${money(payerRemaining)}`}>
         <select value={payer} onChange={e => { setPayer(e.target.value as PaymentPayer); if (e.target.value === 'Sigorta') setMethod('Havale/EFT'); }}>
           <option>Müşteri</option><option disabled={job.insurance?.status !== 'Onaylandı' || sums.needsReview}>Sigorta</option>

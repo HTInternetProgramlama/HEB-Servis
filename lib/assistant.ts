@@ -4,7 +4,7 @@
  * Aynı site haritası, DeepSeek'in önerebileceği yönlendirmeleri sınırlamak için sunucuda da kullanılır.
  */
 import { deliveryInfo, isUrgent, byUrgency } from './delivery';
-import { can, estimateTotals, latestEstimate, balance, portalView, stockBalance, serviceName } from './rules';
+import { can, estimateTotals, latestEstimate, balance, portalView, stockBalance, serviceName, insuranceBalances } from './rules';
 import { detailHref } from './routes';
 import { fmtDate, fmtDateTime, fmtTime, fold, isoDay, money, normalizePlate, plateText, today } from './format';
 import type { Actor, Job, Role, State } from './types';
@@ -39,6 +39,7 @@ export function siteMap(role: Role): { href: string; title: string }[] {
     { href: '/araclar', title: 'Araçlar', roles: ['admin', 'advisor'] },
     { href: '/teklifler', title: 'Teklifler', roles: ['admin', 'advisor'] },
     { href: '/tahsilat', title: 'Tahsilat ve açık bakiye', roles: ['admin', 'advisor'] },
+    { href: '/sigorta', title: 'Sigorta ve kasko dosyaları', roles: ['admin', 'advisor'] },
     { href: '/hatirlatmalar', title: 'Bakım hatırlatmaları', roles: ['admin', 'advisor'] },
     { href: '/raporlar', title: 'Raporlar', roles: ['admin', 'advisor'] },
     { href: '/katalog', title: 'Parça ve işçilik kataloğu', roles: ['admin', 'advisor'] },
@@ -76,8 +77,8 @@ export const intents: Intent[] = [
     run: () => ({ text: 'Uygun gün ve saati seçerek randevu talebi oluşturabilirsiniz. Servisimiz onaylayınca size bildirilir.', actions: [{ label: 'Randevu talebi oluştur', href: '/portal?randevu=1' }, { label: 'Randevularım', href: '/portal/randevular' }] }) },
   { id: 'mybalance', label: 'Ödeme bilgim', keywords: ['ödeme', 'borç', 'bakiye', 'kalan', 'para'], allowed: a => a.role === 'customer',
     run: (s, a) => {
-      const due = portalView(s, a).jobs.filter(j => j.status !== 'İptal' && balance(j) > 0);
-      return due.length ? { text: 'Kalan ödemeleriniz:', lines: due.map(j => `${car(s, j)}: ${money(balance(j))}`), actions: due.slice(0, 3).map(j => jobAction(j, true)) } : { text: 'Bekleyen ödemeniz görünmüyor.' };
+      const due = portalView(s, a).jobs.filter(j => j.status !== 'İptal' && insuranceBalances(j).customerRemaining > 0);
+      return due.length ? { text: 'Müşteriden kalan ödemeleriniz:', lines: due.map(j => `${car(s, j)}: ${money(insuranceBalances(j).customerRemaining)}`), actions: due.slice(0, 3).map(j => jobAction(j, true)) } : { text: 'Müşteri payınızda bekleyen ödeme görünmüyor.' };
     } },
   { id: 'contact', label: 'Servisle iletişim', keywords: ['telefon', 'iletişim', 'ara', 'adres', 'nerede', 'konum', 'saat', 'açık mı'], allowed: () => true,
     run: s => { const c = s.settings.company; return { text: `${c.name} · ${c.branch}`, lines: [`Telefon: ${c.phone}`, `E-posta: ${c.email}`, `Adres: ${c.address}`, `Çalışma saatleri: ${s.settings.workStart}–${s.settings.workEnd}`] }; } },

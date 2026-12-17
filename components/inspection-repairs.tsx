@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { can, recordInspectionRepair, recordInspectionRepairWithParts, stockBalance } from '@/lib/commands';
 import { fmtDateTime, parseQty, qtyText, uid } from '@/lib/format';
 import { inspectionIssue, inspectionPending, type Inspection, type Job } from '@/lib/types';
-import { EntryAssistant } from './entry-assistant';
+import { FormAssistant } from './form-assistant';
 import { Icon } from './icons';
 import { useApp } from './store';
 import { Button, Card, Empty, Field, FormError, Status, useFormRunner } from './ui';
@@ -110,11 +110,14 @@ function WorkForm({ job, inspection, step }: { job: Job; inspection: Inspection;
   }}>
     <FormError error={error} />
     <Field label={repair ? 'Yapılan işlem' : 'Yapılan kontrol ve sonucu'}>
-      <textarea rows={3} required minLength={3} maxLength={300} value={note} onChange={e => setNote(e.target.value)}
+      <textarea name="note" rows={3} required minLength={3} maxLength={300} value={note} onChange={e => setNote(e.target.value)}
         placeholder={repair ? 'Ör. Ön fren balataları değiştirildi.' : 'Ör. Son kontrolde fren sesi tekrarlanmadı.'} />
     </Field>
-    <EntryAssistant mode={step} currentText={note}
-      inspectionContext={{ jobId: job.id, inspectionId: inspection.id }} onAccept={draft => setNote(draft.note)} />
+    <FormAssistant mode={step} current={{ note, parts: parts.map(p => ({ itemId: p.itemId, quantity: Number(p.quantity.replace(',', '.')) })) }}
+      context={{ jobId: job.id, inspectionId: inspection.id }} onApply={draft => {
+        if (typeof draft.note === 'string') setNote(draft.note);
+        if (repair && Array.isArray(draft.parts)) setParts(draft.parts.map(part => ({ key: uid(), itemId: String(part.itemId), quantity: String(part.quantity) })));
+      }} placeholder={repair ? 'Ör. Ön balatalar değiştirildi; stoktaki balata kodunu ve kullanılan miktarı da yazabilirsiniz.' : 'Ör. Fren sistemi yol testinde kontrol edildi, ses tekrarlanmadı.'} />
     {repair && <fieldset className={styles.parts}>
       <legend>Kullanılan parçalar</legend>
       <p className="small muted">{available.some(item => item.balance > 0) ? 'Seçilen miktarlar onarım kaydedildiğinde stoktan düşülür.' : 'Kullanılabilir stok yok.'}</p>
