@@ -1,4 +1,5 @@
 import type { Vehicle } from './types';
+import { vehicleBaseModel } from './vehicle-catalog';
 
 /* Modele özel illüstrasyonlar (fotoğraf değil). Hepsi aynı stilde, şeffaf arka planlı, 720×480 WebP.
    Eşleşmeyen modellerde kasa tipine göre markasız genel çizim gösterilir ve bu açıkça belirtilir. */
@@ -28,7 +29,8 @@ const normalize = (text: string) => text.trim().toLocaleLowerCase('tr').normaliz
 
 export function findVehicleMedia(vehicle: Pick<Vehicle, 'brand' | 'model' | 'year'>) {
   const brand = normalize(vehicle.brand) === 'vw' ? 'volkswagen' : normalize(vehicle.brand);
-  return vehicleMedia.find(m => m.brand === brand && m.models.includes(normalize(vehicle.model)) && vehicle.year >= m.from && vehicle.year <= m.to);
+  const model = normalize(vehicleBaseModel(vehicle.brand, vehicle.model));
+  return vehicleMedia.find(m => m.brand === brand && m.models.includes(model) && vehicle.year >= m.from && vehicle.year <= m.to);
 }
 
 /** Her araç için gösterilecek görsel: önce modele özel, yoksa kasa tipine göre markasız genel çizim. */

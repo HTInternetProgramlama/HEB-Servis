@@ -1,32 +1,22 @@
 'use client';
 import { useId, useState } from 'react';
-import { vehicleCatalogKey, vehicleModels, vehicleOptions } from '@/lib/vehicle-catalog';
+import { vehicleCatalogKey } from '@/lib/vehicle-catalog';
 import type { Vehicle } from '@/lib/types';
-import { useApp } from './store';
+import { VehicleModelFields } from './vehicle-model-fields';
 import { Button, Field, FormError, useFormRunner } from './ui';
 
 const fuels = ['Benzin', 'Dizel', 'Hibrit', 'Elektrik', 'LPG'] as const;
 const transmissions = ['Manuel', 'Otomatik'] as const;
-const labels = { brand: 'Marka', model: 'Model', year: 'Model yılı', km: 'Kilometre', fuel: 'Yakıt', transmission: 'Vites', color: 'Renk' } as const;
+const labels = { brand: 'Marka', model: 'Model / motor seçeneği', year: 'Model yılı', km: 'Kilometre', fuel: 'Yakıt', transmission: 'Vites', color: 'Renk' } as const;
 type VehicleField = keyof typeof labels;
 type VehicleDraft = Partial<Record<VehicleField, string | number | null>>;
 
 export function VehicleFields({ vehicle, assist }: { vehicle?: Vehicle; assist?: boolean }) {
-  const { state } = useApp();
-  const id = useId();
   const maxYear = new Date().getFullYear() + 1;
   const [values, setValues] = useState<Record<VehicleField, string>>({
     brand: vehicle?.brand ?? '', model: vehicle?.model ?? '', year: vehicle ? String(vehicle.year) : '',
     km: String(vehicle?.km ?? 0), fuel: vehicle?.fuel ?? 'Benzin', transmission: vehicle?.transmission ?? 'Manuel', color: vehicle?.color ?? '',
   });
-  const catalogBrands = Object.keys(vehicleModels);
-  const brandKey = vehicleCatalogKey(values.brand);
-  const selectedBrand = catalogBrands.find(brand => vehicleCatalogKey(brand) === brandKey);
-  const brands = vehicleOptions([...catalogBrands, ...state.vehicles.map(v => v.brand)]);
-  const models = brandKey ? vehicleOptions([
-    ...(selectedBrand ? vehicleModels[selectedBrand] : []),
-    ...state.vehicles.filter(v => vehicleCatalogKey(v.brand) === brandKey).map(v => v.model),
-  ]) : [];
 
   function update(field: VehicleField, value: string) {
     setValues(current => ({ ...current, [field]: value }));
@@ -47,13 +37,7 @@ export function VehicleFields({ vehicle, assist }: { vehicle?: Vehicle; assist?:
   return <>
     {assist && <VehicleDraftAssistant onApply={apply} />}
     <Field label="Plaka"><input name="plate" required maxLength={12} placeholder="58 ABC 123" defaultValue={vehicle?.plate} className="mono upper" /></Field>
-    <Field label="Marka"><input name="brand" required maxLength={40} list={id + '-brands'} autoComplete="off" placeholder="Yaz veya seç" value={values.brand}
-      onChange={event => update('brand', event.target.value)}
-      onBlur={() => { if (selectedBrand) update('brand', selectedBrand); }} /></Field>
-    <datalist id={id + '-brands'}>{brands.map(brand => <option key={brand} value={brand} />)}</datalist>
-    <Field label="Model"><input name="model" required maxLength={40} list={id + '-models'} autoComplete="off"
-      placeholder={values.brand.trim() ? 'Yaz veya seç' : 'Önce marka seç'} value={values.model} onChange={event => update('model', event.target.value)} /></Field>
-    <datalist id={id + '-models'}>{models.map(model => <option key={model} value={model} />)}</datalist>
+    <VehicleModelFields brand={values.brand} model={values.model} onChange={identity => setValues(current => ({ ...current, ...identity }))} />
     <Field label="Model yılı"><input name="year" type="number" min={1950} max={maxYear} required placeholder="Ör. 2022" value={values.year} onChange={e => update('year', e.target.value)} /></Field>
     <Field label="Kilometre"><input name="km" type="number" min={0} required value={values.km} onChange={e => update('km', e.target.value)} /></Field>
     <Field label="Yakıt"><select name="fuel" value={values.fuel} onChange={e => update('fuel', e.target.value)}>{fuels.map(x => <option key={x}>{x}</option>)}</select></Field>
