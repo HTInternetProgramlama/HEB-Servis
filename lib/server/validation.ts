@@ -1,4 +1,4 @@
-import { appointmentCallResults, reminderResults } from '../types';
+import { appointmentCallResults, reminderResults, insuranceKinds, insuranceStatuses, insuranceDocuments } from '../types';
 import { validWarrantyDate } from '../warranty';
 import type { Command } from '../command-list';
 import { isLogo, appearanceOptions } from '../branding';
@@ -50,7 +50,8 @@ const specs: Record<Command['name'], Check[]> = {
   upsertLine: [str, object({ kind, code: str, name: str, unit: str, qty: num, unitPrice: num, discountPct: num }), optional(str)],
   removeLine: [str, str], setEstimateNote: [str, str], sendEstimate: [str],
   decideEstimate: [str, str, one('Onaylandı', 'Reddedildi'), channel, str],
-  recordPayment: [str, object({ key: str, amount: num, method: one('Nakit', 'Kredi kartı', 'Havale/EFT'), note: str })],
+  recordPayment: [str, object({ key: str, amount: num, method: one('Nakit', 'Kredi kartı', 'Havale/EFT'), payer: optional(one('Müşteri', 'Sigorta')), note: str })],
+  saveInsuranceClaim: [str, object({ kind: one(...insuranceKinds), status: one(...insuranceStatuses), insurer: str, policyNo: str, claimNo: str, incidentDate: str, expert: str, approvalReference: str, approvedAmount: num, documents: list(one(...insuranceDocuments)), note: str })],
   deliverJob: [str, object({ note: str, nextServiceDate: str, nextServiceKm: num, allowBalance: bool })],
   addNote: [object({ customerId: str, category: noteCategory, text: str, jobId: optional(str) })], editNote: [str, str],
   evaluateVisit: [object({ jobId: str, punctuality: num, payment: num, communication: num, reason: str })],

@@ -1,10 +1,10 @@
 import { dayLoad, resourceFree } from './capacity';
 import { validWarrantyDate } from './warranty';
-import { appointmentCallResults, inspectionIssue, inspectionPending, inspectionResults, inspectionShared, reminderResults } from './types';
+import { appointmentCallResults, inspectionIssue, inspectionPending, inspectionResults, inspectionShared, reminderResults, insuranceKinds, insuranceStatuses, insuranceDocuments } from './types';
 import type {
   Actor, Appointment, Channel, CatalogItem, Customer, CustomerNote, Damage, Estimate, EstimateLine, Evaluation,
   Inspection, InspectionRepairStep, InspectionResult, Job, JobPriority, JobStatus, NoteCategory, Payment, PaymentMethod, CallResult, Role,
-  Settings, State, User, Vehicle, RepairPartInput, StockItem, StockMovement, TechnicianAward,
+  Settings, State, User, Vehicle, RepairPartInput, StockItem, StockMovement, TechnicianAward, InsuranceInput, PaymentPayer,
 } from './types';
 import { appearanceOptions, type AppearanceKey, isHex, isLogo, LOGO_MAX_CHARS, normalizeBranding } from './branding';
 import { addMonths, minutes, normalizePlate, nowIso, today, uid, weekday } from './format';
@@ -418,6 +418,49 @@ export function amountDue(job: Job) { const e = approvedEstimate(job); return e 
 export function amountPaid(job: Job) { return job.payments.reduce((s, p) => s + p.amount, 0) }
 export function balance(job: Job) { return amountDue(job) - amountPaid(job) }
 
+/** Onay bir alacaktır; tahsilata eklenmez. Eski ödemeler müşteri ödemesidir. */
+export function insuranceBalances(job: Job) {
+  const total = amountDue(job);
+  const insuranceShare = job.insurance?.status === 'Onaylandı' ? job.insurance.approvedAmount : 0;
+  const insurancePaid = job.payments.filter(p => p.payer === 'Sigorta').reduce((n, p) => n + p.amount, 0);
+  const customerPaid = amountPaid(job) - insurancePaid;
+  const customerShare = total - insuranceShare;
+  return { insuranceShare, insurancePaid, customerShare, customerPaid,
+    insuranceRemaining: Math.max(0, insuranceShare - insurancePaid), customerRemaining: Math.max(0, customerShare - customerPaid),
+    needsReview: job.insurance?.status === 'Onaylandı' && job.insurance.approvedEstimateId !== approvedEstimate(job)?.id };
+}
+
+export function saveInsuranceClaim(state: State, actor: Actor, jobId: string, input: InsuranceInput, clock = new Date()): State {
+  need(actor, 'payment.write');
+  const job = findJob(state, jobId);
+  ensure(job.status !== 'İptal', 'İptal edilen iş emrinin sigorta dosyası değiştirilemez.');
+  ensure(insuranceKinds.includes(input.kind) && insuranceStatuses.includes(input.status), 'Geçerli dosya türü ve durumu seçin.');
+  ensure(input.insurer.trim().length >= 2 && input.insurer.length <= 100, 'Sigorta şirketi 2–100 karakter olmalı.');
+  for (const value of [input.policyNo, input.claimNo, input.expert, input.approvalReference]) ensure(typeof value === 'string' && value.length <= 100, 'Dosya alanları en fazla 100 karakter olabilir.');
+  ensure(!input.incidentDate || (validWarrantyDate(input.incidentDate) && input.incidentDate <= today(clock)), 'Hasar tarihi geçerli olmalı ve gelecekte olamaz.');
+  ensure(input.note.length <= 600, 'Dosya açıklaması en fazla 600 karakter olabilir.');
+  ensure(Array.isArray(input.documents) && new Set(input.documents).size === input.documents.length && input.documents.every(document => (insuranceDocuments as readonly string[]).includes(document)), 'Evrak listesini kontrol edin.');
+  ensure(Number.isSafeInteger(input.approvedAmount) && input.approvedAmount >= 0 && input.approvedAmount <= 2_147_483_647, 'Sigorta tutarı geçerli bir kuruş tutarı olmalı.');
+  const approved = input.status === 'Onaylandı';
+  const sums = insuranceBalances(job);
+  if (approved) {
+    ensure(approvedEstimate(job), 'Sigorta tutarını kesinleştirmeden önce servis teklifi onaylanmalı.');
+    ensure(input.claimNo.trim() && input.approvalReference.trim(), 'Onaylı dosyada hasar dosya numarası ve şirket onay referansı zorunlu.');
+    ensure(input.approvedAmount > 0, 'Onaylı sigorta tutarı 0’dan büyük olmalı.');
+    ensure(input.approvedAmount <= amountDue(job) - sums.customerPaid, 'Sigorta payı, onaylı iş tutarından müşteri tahsilatı düşüldükten sonra kalan tutarı aşamaz.');
+  } else ensure(input.approvedAmount === 0, 'Kesinleşmemiş veya reddedilmiş dosyada onaylı sigorta tutarı 0 olmalı.');
+  ensure(input.approvedAmount >= sums.insurancePaid, 'Sigorta payı, alınan sigorta tahsilatının altına indirilemez.');
+  if (sums.insurancePaid && job.insurance) {
+    for (const key of ['kind', 'insurer', 'policyNo', 'claimNo'] as const) ensure(input[key].trim() === job.insurance[key], 'Tahsilat alınan sigorta dosyasının şirketi ve kimliği değiştirilemez.');
+  }
+  if (['Reddedildi', 'İptal edildi'].includes(input.status)) ensure(input.note.trim().length >= 5, 'Ret veya iptal gerekçesi yazın.');
+  return patchJob(state, jobId, j => ({ ...j, insurance: {
+    ...input, insurer: input.insurer.trim(), policyNo: input.policyNo.trim(), claimNo: input.claimNo.trim(), expert: input.expert.trim(),
+    approvalReference: input.approvalReference.trim(), note: input.note.trim(), documents: [...input.documents],
+    ...(approved ? { approvedEstimateId: approvedEstimate(job)!.id } : {}), updatedAt: nowIso(clock), updatedBy: actor.name,
+  } }));
+}
+
 function editableEstimate(job: Job) {
   const e = latestEstimate(job);
   ensure(e && e.status === 'Taslak', 'Düzenlenebilir taslak teklif yok. Önce yeni sürüm oluşturun.');
@@ -491,6 +534,11 @@ export function decideEstimate(state: State, actor: Actor, jobId: string, estima
   if (actor.role === 'customer') channel = 'Portal';
   else ensure(channel !== 'Portal' && note.trim().length >= 5, 'Telefon / şube onayında görüşme açıklaması (en az 5 karakter) zorunlu.');
   const at = nowIso(clock);
+  if (result === 'Onaylandı') {
+    const total = estimateTotals(latest).total;
+    ensure(total >= amountPaid(job), 'Yeni teklif toplamı alınan tahsilatın altına inemez.');
+    if (job.insurance?.status === 'Onaylandı') ensure(total >= job.insurance.approvedAmount + insuranceBalances(job).customerPaid, 'Yeni teklif, sigorta payı ve müşteri tahsilatını karşılamıyor. Önce sigorta payını güncelleyin.');
+  }
   return patchJob(state, jobId, j => ({
     ...j,
     estimates: j.estimates.map(e => e.id === estimateId ? { ...e, status: result, decision: { result, channel, note: note.trim(), by: actor.name, at } } : e),
@@ -500,7 +548,7 @@ export function decideEstimate(state: State, actor: Actor, jobId: string, estima
 
 /* ───────────── Tahsilat ve teslim ───────────── */
 
-export function recordPayment(state: State, actor: Actor, jobId: string, input: { key: string; amount: number; method: PaymentMethod; note: string }, clock = new Date()): State {
+export function recordPayment(state: State, actor: Actor, jobId: string, input: { key: string; amount: number; method: PaymentMethod; payer?: PaymentPayer; note: string }, clock = new Date()): State {
   need(actor, 'payment.write');
   const job = findJob(state, jobId);
   if (job.payments.some(p => p.key === input.key)) return state; // aynı işlem anahtarı mükerrer kayıt oluşturmaz
@@ -508,7 +556,14 @@ export function recordPayment(state: State, actor: Actor, jobId: string, input: 
   ensure(approvedEstimate(job), 'Onaylı teklif olmadan tahsilat kaydedilemez.');
   ensure(Number.isInteger(input.amount) && input.amount > 0, 'Tahsilat tutarı 0’dan büyük olmalı.');
   ensure(input.amount <= balance(job), `Tutar kalan bakiyeyi (${(balance(job) / 100).toLocaleString('tr-TR', { minimumFractionDigits: 2 })} ₺) aşamaz.`);
-  const payment: Payment = { id: uid(), key: input.key, amount: input.amount, method: input.method, note: input.note.trim(), by: actor.name, ...stamp(clock) };
+  const payer = input.payer ?? 'Müşteri';
+  ensure(payer === 'Müşteri' || payer === 'Sigorta', 'Geçerli ödeme yapan seçin.');
+  const sums = insuranceBalances(job);
+  if (payer === 'Sigorta') {
+    ensure(job.insurance?.status === 'Onaylandı' && !sums.needsReview, 'Sigorta tahsilatı için güncel teklife ait şirket onayı gerekli.');
+    ensure(input.amount <= sums.insuranceRemaining, 'Tutar sigortadan kalan alacağı aşamaz.');
+  } else ensure(input.amount <= sums.customerRemaining, 'Tutar müşteriden kalan alacağı aşamaz.');
+  const payment: Payment = { id: uid(), key: input.key, amount: input.amount, method: input.method, ...(payer === 'Sigorta' ? { payer } : {}), note: input.note.trim(), by: actor.name, ...stamp(clock) };
   return patchJob(state, jobId, j => ({ ...j, payments: [...j.payments, payment] }));
 }
 export function deliverJob(state: State, actor: Actor, jobId: string, input: { note: string; nextServiceDate: string; nextServiceKm: number; allowBalance: boolean }, clock = new Date()): State {
@@ -714,6 +769,7 @@ export function portalView(state: State, actor: Actor) {
     appointments: state.appointments.filter(a => a.customerId === id),
     jobs: state.jobs.filter(j => j.customerId === id).map(j => ({
       ...j,
+        insurance: j.insurance ? { ...j.insurance, policyNo: '', claimNo: '', incidentDate: '', expert: '', approvalReference: '', documents: [], note: '', updatedBy: '' } : undefined,
       inspections: j.inspections.filter(inspectionShared),
       estimates: j.estimates.filter(e => e.status !== 'Taslak'),
       technicianId: '', advisorId: '',

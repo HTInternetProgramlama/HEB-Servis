@@ -46,6 +46,7 @@ export const setEstimateNote = wrap('setEstimateNote');
 export const sendEstimate = wrap('sendEstimate');
 export const decideEstimate = wrap('decideEstimate');
 export const recordPayment = wrap('recordPayment');
+export const saveInsuranceClaim = wrap('saveInsuranceClaim');
 export const deliverJob = wrap('deliverJob');
 export const addNote = wrap('addNote');
 export const editNote = wrap('editNote');

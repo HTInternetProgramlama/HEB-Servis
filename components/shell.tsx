@@ -76,6 +76,7 @@ export function StaffShell({ children }: { children: React.ReactNode }) {
     ] },
     { label: 'Kasa ve raporlar', icon: 'wallet', pages: [
       { href: '/tahsilat', label: 'Tahsilat', icon: 'wallet', perm: 'payment.read' },
+      { href: '/sigorta', label: 'Sigorta ve kasko', icon: 'clipboard', perm: 'payment.read' },
       { href: '/raporlar', label: 'Raporlar', icon: 'chart', perm: 'reports.read' },
     ] },
     { label: 'Hizmet ve stok', icon: 'package', pages: [

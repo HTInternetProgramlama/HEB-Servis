@@ -124,13 +124,26 @@ export interface Estimate {
 }
 
 export type PaymentMethod = 'Nakit' | 'Kredi kartı' | 'Havale/EFT';
-export interface Payment { id: string; key: string; amount: number; method: PaymentMethod; note: string; at: string; by: string }
+export type PaymentPayer = 'Müşteri' | 'Sigorta';
+export interface Payment { id: string; key: string; amount: number; method: PaymentMethod; payer?: PaymentPayer; note: string; at: string; by: string }
+
+export const insuranceKinds = ['Kasko', 'Karşı taraf trafik sigortası'] as const;
+export const insuranceStatuses = ['Dosya hazırlanıyor', 'Eksper bekleniyor', 'Onay bekleniyor', 'Onaylandı', 'Reddedildi', 'İptal edildi'] as const;
+export const insuranceDocuments = ['Ruhsat', 'Hasar / kaza tutanağı', 'Hasar fotoğrafları', 'Eksper raporu'] as const;
+export interface InsuranceClaim {
+  kind: typeof insuranceKinds[number]; status: typeof insuranceStatuses[number];
+  insurer: string; policyNo: string; claimNo: string; incidentDate: string; expert: string;
+  approvalReference: string; approvedAmount: number; approvedEstimateId?: string;
+  documents: string[]; note: string; updatedAt: string; updatedBy: string;
+}
+export type InsuranceInput = Omit<InsuranceClaim, 'approvedEstimateId' | 'updatedAt' | 'updatedBy'>;
 
 export type JobPriority = 'Normal' | 'Acil';
 
 export interface StatusEvent { status: JobStatus; at: string; by: string; note: string }
 
 export interface Job {
+  insurance?: InsuranceClaim;
   id: string; no: string; appointmentId?: string; customerId: string; vehicleId: string; serviceId: string;
   advisorId: string; technicianId: string; status: JobStatus; intake: Intake; priority?: JobPriority;
   inspections: Inspection[]; estimates: Estimate[]; payments: Payment[]; history: StatusEvent[];

@@ -6,7 +6,7 @@ import { useApp } from '@/components/store';
 import { Button, Card, Empty, PageHeader, Stat } from '@/components/ui';
 import { PaymentForm } from '@/components/payment';
 import { VehicleCell } from '@/components/vehicle-identity';
-import { amountDue, amountPaid, balance, can } from '@/lib/rules';
+import { amountDue, amountPaid, balance, can, insuranceBalances } from '@/lib/rules';
 import { addDays, daysBetween, fmtDate, fmtDateTime, isoDay, money, today } from '@/lib/format';
 import type { Job } from '@/lib/types';
 
@@ -41,7 +41,7 @@ export default function PaymentsPage() {
             <td><VehicleCell art={false} vehicle={state.vehicles.find(v => v.id === j.vehicleId)} /></td>
             <td className="hide-sm">{c?.name}<small className="cell-sub">{c?.phone}</small></td>
             <td className="hide-sm">{j.status}{age !== null && <small className="cell-sub text-bad">Teslimden {age} gün sonra açık</small>}</td>
-            <td className="num hide-sm">{money(amountDue(j))}</td><td className="num hide-sm">{money(amountPaid(j))}</td><td className="num strong text-bad">{money(balance(j))}</td>
+            <td className="num hide-sm">{money(amountDue(j))}</td><td className="num hide-sm">{money(amountPaid(j))}</td><td className="num strong text-bad">{money(balance(j))}{j.insurance?.status === 'Onaylandı' && <small className="cell-sub">Müşteri {money(insuranceBalances(j).customerRemaining)} · Sigorta {money(insuranceBalances(j).insuranceRemaining)}</small>}</td>
             <td className="actions">{can(actor, 'payment.write') && <Button size="sm" onClick={() => setPay(j)}>Tahsil et</Button>}</td>
           </tr>;
         })}</tbody>
@@ -50,7 +50,7 @@ export default function PaymentsPage() {
     <Card title="Tahsilat hareketleri" sub={`${fmtDate(from)} – ${fmtDate(to)}`} flush>
       {payments.length ? <div className="table-wrap"><table className="table">
         <thead><tr><th>Tarih</th><th>İş emri</th><th className="hide-sm">Müşteri</th><th>Yöntem</th><th className="hide-sm">Kaydeden</th><th className="num">Tutar</th></tr></thead>
-        <tbody>{payments.map(({ p, j }) => <tr key={p.id}><td>{fmtDateTime(p.at)}</td><td><Link className="mono" href={detailHref('/is-emirleri/detay', j.id)}>{j.no}</Link></td><td className="hide-sm">{state.customers.find(c => c.id === j.customerId)?.name}</td><td>{p.method}{p.note && <small className="cell-sub">{p.note}</small>}</td><td className="hide-sm">{p.by}</td><td className="num strong">{money(p.amount)}</td></tr>)}</tbody>
+        <tbody>{payments.map(({ p, j }) => <tr key={p.id}><td>{fmtDateTime(p.at)}</td><td><Link className="mono" href={detailHref('/is-emirleri/detay', j.id)}>{j.no}</Link></td><td className="hide-sm">{state.customers.find(c => c.id === j.customerId)?.name}</td><td>{p.method}<small className="cell-sub">{p.payer === 'Sigorta' ? 'Sigorta şirketi' : 'Müşteri'}</small>{p.note && <small className="cell-sub">{p.note}</small>}</td><td className="hide-sm">{p.by}</td><td className="num strong">{money(p.amount)}</td></tr>)}</tbody>
         <tfoot><tr><td colSpan={5}>Toplam</td><td className="num strong">{money(total)}</td></tr></tfoot>
       </table></div> : <Empty icon="wallet" title="Bu aralıkta tahsilat yok" />}
     </Card>

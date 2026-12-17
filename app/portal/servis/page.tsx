@@ -9,7 +9,8 @@ import { useApp } from '@/components/store';
 import { Button, Card, Empty, KV, Modal, Status } from '@/components/ui';
 import { Icon } from '@/components/icons';
 import { CarDrawing, Plate } from '@/components/vehicle-identity';
-import { amountDue, amountPaid, balance, decideEstimate, estimateTotals, lineTotals, portalView, serviceName } from '@/lib/commands';
+import { amountDue, amountPaid, balance, decideEstimate, estimateTotals, lineTotals, portalView, serviceName, insuranceBalances } from '@/lib/commands';
+import { InsuranceSummary } from '@/components/insurance';
 import { fmtDateTime, km, money, qtyText } from '@/lib/format';
 import { deliveryInfo } from '@/lib/delivery';
 import styles from '@/components/portal-service.module.css';
@@ -43,6 +44,7 @@ function PortalJob() {
   const v = view.vehicles.find(x => x.id === job.vehicleId)!;
   const e = job.estimates.at(-1);
   const t = e ? estimateTotals(e) : null;
+  const insurancePending = !!job.insurance && ['Dosya hazırlanıyor', 'Eksper bekleniyor', 'Onay bekleniyor'].includes(job.insurance.status);
   const currentStage = stage[job.status] ?? -1;
   const phone = state.settings.company.phone;
   const checks = job.inspections.filter(i => i.result === 'Uygun' && !i.repair?.verification).length;
@@ -57,7 +59,7 @@ function PortalJob() {
     </section>
     <section className={styles.progress} aria-label="Servis aşamaları"><div className={styles.progressHeading}><h2>Aracınız hangi aşamada?</h2><span>{job.status === 'Teslim edildi' ? `Teslim edildi · ${fmtDateTime(job.deliveredAt)}` : job.status === 'İptal' ? 'İptal edilen kayıt' : `Planlanan teslim · ${fmtDateTime(job.promisedAt)}`}</span></div><ol>{progressLabels.map((label, i) => <li key={label} className={i < currentStage ? styles.complete : i === currentStage ? styles.current : ''} aria-current={i === currentStage ? 'step' : undefined}><span>{i < currentStage || job.status === 'Teslim edildi' ? <Icon name="check" size={17} /> : i + 1}</span><strong>{label}</strong></li>)}</ol>{(() => { const d = deliveryInfo(job); const upd = job.history.filter(h => h.note.startsWith('Tahmini teslim')).at(-1); return <>{d.tone === 'late' && <p className={styles.delayNote}><Icon name="clock" size={16} />Aracınız planlanan saatten geç hazırlanıyor. Gecikme için özür dileriz; servisimiz yeni saati size bildirecek.</p>}{upd && <p className={styles.delayNote}><Icon name="calendar" size={16} />Teslim zamanı güncellendi ({fmtDateTime(upd.at)}): {upd.note.replace(/^Tahmini teslim [^·]+·?\s*/, '') || 'yeni saat yukarıda yazıyor.'}</p>}{d.tone !== 'late' && !upd && <p>Tahmini teslim zamanı işin durumuna göre güncellenebilir.</p>}</>; })()}</section>
     <CustomerThanks jobId={job.id} />
-    <div className={styles.summary}><div><Icon name="clipboard" size={20} /><span>Paylaşılan kontrol<strong>{job.inspections.length}</strong><small>{checks} uygun · {attention} takip / işlem{resolved ? ` · ${resolved} doğrulandı` : ''}</small></span></div><div><Icon name="receipt" size={20} /><span>Onaylı işlem tutarı<strong>{money(amountDue(job))}</strong><small>{e?.status === 'Gönderildi' ? 'Ayrıca kararınızı bekleyen bir teklif var' : 'Onaylanan servis işlemleriniz'}</small></span></div><div><Icon name="wallet" size={20} /><span>Kalan ödeme<strong>{money(Math.max(0, balance(job)))}</strong><small>Kaydedilen ödeme {money(amountPaid(job))}</small></span></div></div>
+    <div className={styles.summary}><div><Icon name="clipboard" size={20} /><span>Paylaşılan kontrol<strong>{job.inspections.length}</strong><small>{checks} uygun · {attention} takip / işlem{resolved ? ` · ${resolved} doğrulandı` : ''}</small></span></div><div><Icon name="receipt" size={20} /><span>Onaylı işlem tutarı<strong>{money(amountDue(job))}</strong><small>{e?.status === 'Gönderildi' ? 'Ayrıca kararınızı bekleyen bir teklif var' : 'Onaylanan servis işlemleriniz'}</small></span></div><div><Icon name="wallet" size={20} /><span>Kalan ödeme<strong>{(insurancePending ? 'Paylaşım bekleniyor' : money(insuranceBalances(job).customerRemaining))}</strong><small>Kaydedilen ödeme {money(amountPaid(job))}</small></span></div></div>
 
     {e && t && <Card title={`Teklif · sürüm ${e.version}`} sub={e.sentAt ? `Gönderim ${fmtDateTime(e.sentAt)}` : undefined} className={e.status === 'Gönderildi' ? 'attention' : ''} flush>
       {e.note && <p className="quote pad">{e.note}</p>}
@@ -86,9 +88,10 @@ function PortalJob() {
         <dl className="sum">
           <div><dt>Onaylı iş tutarı</dt><dd>{money(amountDue(job))}</dd></div>
           <div><dt>Ödenen</dt><dd>{money(amountPaid(job))}</dd></div>
-          <div className="total"><dt>Kalan</dt><dd>{money(balance(job))}</dd></div>
+          <div className="total"><dt>Müşteriden kalan</dt><dd>{(insurancePending ? 'Paylaşım bekleniyor' : money(insuranceBalances(job).customerRemaining))}</dd></div>
         </dl>
         <p className="small muted mt">Ödemeler serviste nakit, kart veya havale ile alınır.</p>
+        {job.insurance && <InsuranceSummary job={job} />}
         {job.status === 'Teslim edildi' && <Link className="btn mt" href={detailHref('/servis-formu', job.id)} target="_blank"><Icon name="printer" size={14} />Servis formunu yazdır</Link>}
       </Card>
     </div>
@@ -102,7 +105,7 @@ function PortalJob() {
       </Card>
       <div className={styles.sideStack}>
         <Card title="Ödeme hareketleri" sub="Servis tarafından kaydedilen tahsilatlar">
-          {job.payments.length ? <ul className={styles.paymentList}>{job.payments.slice().sort((a, b) => b.at.localeCompare(a.at)).map(p => <li key={p.id}><span><strong>{p.method}</strong><time dateTime={p.at}>{fmtDateTime(p.at)}</time></span><b>{money(p.amount)}</b></li>)}</ul> : <p className={styles.emptyText}>Bu servis için henüz ödeme kaydı yok. Ödeme yöntemleri ve teslim planı için bize ulaşabilirsiniz.</p>}
+          {job.payments.length ? <ul className={styles.paymentList}>{job.payments.slice().sort((a, b) => b.at.localeCompare(a.at)).map(p => <li key={p.id}><span><strong>{p.payer === 'Sigorta' ? 'Sigorta şirketi · ' : ''}{p.method}</strong><time dateTime={p.at}>{fmtDateTime(p.at)}</time></span><b>{money(p.amount)}</b></li>)}</ul> : <p className={styles.emptyText}>Bu servis için henüz ödeme kaydı yok. Ödeme yöntemleri ve teslim planı için bize ulaşabilirsiniz.</p>}
         </Card>
         <section className={styles.help}><span className={styles.helpIcon}><Icon name="phone" size={22} /></span><h2>Servis danışmanınıza ulaşın</h2><p>Teslim planı veya işlemlerle ilgili sorunuz varsa buradayız.</p><strong>{state.settings.company.branch}</strong>{phone && <a className="btn primary" href={`tel:${phone.replace(/[^+\d]/g, '')}`}><Icon name="phone" size={16} />{phone}</a>}<Link href="/portal/randevular">Randevularımı görüntüle</Link></section>
       </div>

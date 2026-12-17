@@ -5,7 +5,7 @@ import { fail } from './errors';
 import { normalizeBranding } from '../branding';
 
 // These tables are the persistence model. No application-state JSON column exists.
-const tables = ['settings', 'resources', 'catalog_items', 'service_types', 'customers', 'profiles', 'vehicles', 'service_type_items', 'appointments', 'jobs', 'job_status_events', 'inspections', 'estimates', 'estimate_lines', 'payments', 'customer_notes', 'customer_note_revisions', 'visit_evaluations', 'stock_items', 'stock_movements', 'technician_awards', 'reminder_logs', 'recognitions', 'audit_log'] as const;
+const tables = ['settings', 'resources', 'catalog_items', 'service_types', 'customers', 'profiles', 'vehicles', 'service_type_items', 'appointments', 'jobs', 'job_status_events', 'inspections', 'estimates', 'estimate_lines', 'payments', 'insurance_claims', 'customer_notes', 'customer_note_revisions', 'visit_evaluations', 'stock_items', 'stock_movements', 'technician_awards', 'reminder_logs', 'recognitions', 'audit_log'] as const;
 type Table = typeof tables[number];
 // pg's JSON result is decoded and checked against the schema by PostgreSQL.
 type Row = Record<string, any>;
@@ -52,7 +52,11 @@ export function flattenState(state: State): Rows {
       put('estimates', { id: e.id, job_id: j.id, version: e.version, status: e.status, vat_rate: e.vatRate, note: e.note, created_at: e.createdAt, created_by: who(e.createdBy), created_by_name: e.createdBy, sent_at: iso(e.sentAt ?? null) ?? null, decision_result: e.decision?.result ?? null, decision_channel: e.decision?.channel ?? null, decision_note: e.decision?.note ?? null, decision_by: who(e.decision?.by), decision_by_name: e.decision?.by ?? '', decision_at: iso(e.decision?.at ?? null) ?? null });
       e.lines.forEach(l => put('estimate_lines', { id: l.id, estimate_id: e.id, kind: l.kind, code: l.code, name: l.name, unit: l.unit, qty: l.qty, unit_price: l.unitPrice, discount_pct: l.discountPct }));
     });
-    j.payments.forEach(p => put('payments', { id: p.id, job_id: j.id, idempotency_key: p.key, amount: p.amount, method: p.method, note: p.note, at: p.at, by: who(p.by), by_name: p.by }));
+    j.payments.forEach(p => put('payments', { id: p.id, job_id: j.id, idempotency_key: p.key, amount: p.amount, method: p.method, payer: p.payer ?? 'Müşteri', note: p.note, at: p.at, by: who(p.by), by_name: p.by }));
+    if (j.insurance) {
+      const c = j.insurance;
+      put('insurance_claims', { id: j.id, kind: c.kind, status: c.status, insurer: c.insurer, policy_no: c.policyNo, claim_no: c.claimNo, incident_date: c.incidentDate || null, expert: c.expert, approval_reference: c.approvalReference, approved_amount: c.approvedAmount, approved_estimate_id: c.approvedEstimateId ?? null, documents: c.documents, note: c.note, updated_at: c.updatedAt, updated_by_name: c.updatedBy });
+    }
   });
   state.notes.forEach(n => {
     put('customer_notes', { id: n.id, customer_id: n.customerId, job_id: n.jobId || null, category: n.category, text: n.text, at: n.at, by: who(n.by), by_name: n.by });
@@ -99,7 +103,11 @@ export async function readRelationalState(client: Pick<PoolClient, "query">, opt
         decision: e.decision_result ? { result: e.decision_result, channel: e.decision_channel, note: empty(e.decision_note), by: e.decision_by_name, at: iso(e.decision_at)! } : undefined,
         lines: d.estimate_lines.filter(l => l.estimate_id === e.id).map(l => ({ id: l.id, kind: l.kind, code: empty(l.code), name: l.name, unit: l.unit, qty: l.qty, unitPrice: l.unit_price, discountPct: l.discount_pct })),
       })),
-      payments: d.payments.filter(p => p.job_id === r.id).map(p => ({ id: p.id, key: p.idempotency_key, amount: p.amount, method: p.method, note: empty(p.note), at: iso(p.at)!, by: p.by_name })),
+      payments: d.payments.filter(p => p.job_id === r.id).map(p => ({ id: p.id, key: p.idempotency_key, amount: p.amount, method: p.method, ...(p.payer === 'Sigorta' ? { payer: 'Sigorta' as const } : {}), note: empty(p.note), at: iso(p.at)!, by: p.by_name })),
+      ...(() => {
+        const c = d.insurance_claims.find(c => c.id === r.id);
+        return c ? { insurance: { kind: c.kind, status: c.status, insurer: c.insurer, policyNo: c.policy_no, claimNo: c.claim_no, incidentDate: c.incident_date ?? '', expert: c.expert, approvalReference: c.approval_reference, approvedAmount: c.approved_amount, ...(c.approved_estimate_id ? { approvedEstimateId: c.approved_estimate_id } : {}), documents: c.documents, note: c.note, updatedAt: iso(c.updated_at)!, updatedBy: c.updated_by_name } } : {};
+      })(),
     })),
     notes: d.customer_notes.map(n => ({ id: n.id, customerId: n.customer_id, jobId: n.job_id ?? undefined, category: n.category, text: n.text, at: iso(n.at)!, by: n.by_name, revisions: d.customer_note_revisions.filter(r => r.note_id === n.id).map(r => ({ text: r.previous_text, at: iso(r.at)!, by: r.by_name })) })),
     evaluations: d.visit_evaluations.map(e => ({ id: e.id, customerId: e.customer_id, jobId: e.job_id ?? '', punctuality: e.punctuality, payment: e.payment, communication: e.communication, reason: e.reason, at: iso(e.at)!, by: e.by_name })),

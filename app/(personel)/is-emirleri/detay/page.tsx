@@ -12,6 +12,7 @@ import { Button, Card, Empty, Field, FormError, KV, Modal, PageHeader, Status, T
 import { Icon } from '@/components/icons';
 import { CarDrawing, Plate } from '@/components/vehicle-identity';
 import { PaymentForm } from '@/components/payment';
+import { InsurancePanel } from '@/components/insurance';
 import { ShareSheet } from '@/components/share-sheet';
 import { DeliveryPlan, DueBadge, PriorityBadge } from '@/components/delivery';
 import { estimateMessage } from '@/lib/share';
@@ -19,13 +20,13 @@ import { DamageMap, DeliveryForm, EvaluationForm, FuelGauge, LineForm } from '@/
 import { EntryAssistant } from '@/components/entry-assistant';
 import {
   addInspection, completeInspection, allowedMoves, amountDue, amountPaid, approvedEstimate, balance, can, createEstimateDraft, decideEstimate, estimateTotals,
-  latestEstimate, lineTotals, moveJob, reassignJob, removeLine, sendEstimate, serviceName, setEstimateNote, staffName, technicians, toggleInspectionVisibility,
+  latestEstimate, lineTotals, moveJob, reassignJob, removeLine, sendEstimate, serviceName, setEstimateNote, staffName, technicians, toggleInspectionVisibility, insuranceBalances,
 } from '@/lib/commands';
 import { generateTechnicalDraft, type Suggestion } from '@/lib/advisor';
 import { fmtDate, fmtDateTime, km, money, qtyText } from '@/lib/format';
 import { inspectionIssue, inspectionPending, inspectionResults, type Channel, type Inspection, type Estimate, type InspectionResult, type Job, type JobStatus } from '@/lib/types';
 
-type Tab = 'overview' | 'inspection' | 'repair' | 'estimate' | 'payments' | 'history';
+type Tab = 'overview' | 'inspection' | 'repair' | 'estimate' | 'payments' | 'insurance' | 'history';
 const flow: JobStatus[] = ['Kabul edildi', 'İnceleniyor', 'Onay bekliyor', 'İşlemde', 'Son kontrol', 'Teslime hazır', 'Teslim edildi'];
 
 export default function Page() {
@@ -33,10 +34,11 @@ export default function Page() {
 }
 
 function JobDetail() {
-  const id = useSearchParams().get('id');
+  const params = useSearchParams();
+  const id = params.get('id');
   const { state, actor, run } = useApp();
   const router = useRouter();
-  const [tab, setTab] = useState<Tab>('overview');
+  const [tab, setTab] = useState<Tab>(() => params.get('tab') === 'insurance' ? 'insurance' : 'overview');
   const [repairId, setRepairId] = useState<string | null>(null);
   const [modal, setModal] = useState<'' | 'payment' | 'deliver' | 'evaluate' | 'cancel' | 'move'>('');
   const [pendingMove, setPendingMove] = useState<JobStatus | null>(null);
@@ -77,13 +79,14 @@ function JobDetail() {
         <Tabs value={tab} onChange={setTab} items={[
           ['overview', 'Kabul bilgileri'], ['inspection', 'Kontrol listesi', job.inspections.length],
           ['repair', 'Onarım', job.inspections.filter(i => i.repair).length], ['estimate', 'Teklif', job.estimates.length],
-          ...(showMoney ? [['payments', 'Tahsilat', job.payments.length] as [Tab, string, number]] : []), ['history', 'Durum geçmişi', job.history.length],
+          ...(showMoney ? [['insurance', 'Sigorta / kasko'] as [Tab, string], ['payments', 'Tahsilat', job.payments.length] as [Tab, string, number]] : []), ['history', 'Durum geçmişi', job.history.length],
         ]} />
         {tab === 'overview' && <Overview job={job} />}
         {tab === 'inspection' && <Inspections key={job.id} job={job} onOpenRepair={inspectionId => { setRepairId(inspectionId); setTab('repair'); }} />}
         {tab === 'repair' && <InspectionRepairs key={job.id} job={job} selectedId={repairId} onSelect={setRepairId} onOpenChecklist={() => setTab('inspection')} />}
         {tab === 'estimate' && <EstimatePanel job={job} />}
         {tab === 'payments' && showMoney && <Payments job={job} onAdd={() => setModal('payment')} />}
+        {tab === 'insurance' && showMoney && <InsurancePanel key={job.id} job={job} />}
         {tab === 'history' && <Card flush><ol className="timeline">{[...job.history].reverse().map((h, i) => <li key={i}><Status value={h.status} /><div><strong>{h.by}</strong>{h.note && <p>{h.note}</p>}</div><time>{fmtDateTime(h.at)}</time></li>)}</ol></Card>}
       </div>
 
@@ -109,9 +112,14 @@ function JobDetail() {
             : staffName(state, job.technicianId)]]} />
         </Card>
         {showMoney && <Card title="Mali özet">
+          {job.insurance && <Button size="sm" variant="link" onClick={() => setTab('insurance')}>{job.insurance.kind} · {job.insurance.status}</Button>}
           <dl className="sum">
             <div><dt>Onaylı iş tutarı</dt><dd>{money(amountDue(job))}</dd></div>
             <div><dt>Tahsil edilen</dt><dd>{money(amountPaid(job))}</dd></div>
+            {job.insurance?.status === 'Onaylandı' && <>
+              <div><dt>Sigortadan kalan</dt><dd>{money(insuranceBalances(job).insuranceRemaining)}</dd></div>
+              <div><dt>Müşteriden kalan</dt><dd>{money(insuranceBalances(job).customerRemaining)}</dd></div>
+            </>}
             <div className="total"><dt>Kalan bakiye</dt><dd className={balance(job) > 0 ? 'text-bad' : ''}>{money(balance(job))}</dd></div>
           </dl>
           {latest && latest.status === 'Gönderildi' && <p className="small muted mt">v{latest.version} teklifi ({money(estimateTotals(latest).total)}) müşteri kararını bekliyor.</p>}
@@ -397,7 +405,7 @@ function Payments({ job, onAdd }: { job: Job; onAdd: () => void }) {
   return <Card title="Tahsilatlar" sub={approved ? `Onaylı teklif v${approved.version} üzerinden` : 'Onaylı teklif yok; tahsilat girilemez'} flush actions={can(actor, 'payment.write') && balance(job) > 0 && <Button size="sm" icon="plus" onClick={onAdd}>Tahsilat ekle</Button>}>
     {job.payments.length ? <table className="table">
       <thead><tr><th>Tarih</th><th>Yöntem</th><th className="hide-sm">Açıklama</th><th className="hide-sm">Kaydeden</th><th className="num">Tutar</th></tr></thead>
-      <tbody>{job.payments.map(p => <tr key={p.id}><td>{fmtDateTime(p.at)}</td><td>{p.method}</td><td className="hide-sm">{p.note || '—'}</td><td className="hide-sm">{p.by}</td><td className="num strong">{money(p.amount)}</td></tr>)}</tbody>
+      <tbody>{job.payments.map(p => <tr key={p.id}><td>{fmtDateTime(p.at)}</td><td>{p.method}<small className="cell-sub">{p.payer === 'Sigorta' ? 'Sigorta şirketi' : 'Müşteri'}</small></td><td className="hide-sm">{p.note || '—'}</td><td className="hide-sm">{p.by}</td><td className="num strong">{money(p.amount)}</td></tr>)}</tbody>
       <tfoot><tr><td colSpan={4} className="hide-sm">Kalan bakiye</td><td className="num strong">{money(balance(job))}</td></tr></tfoot>
     </table> : <Empty icon="wallet" title="Tahsilat kaydı yok" />}
   </Card>;

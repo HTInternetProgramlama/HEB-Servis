@@ -22,6 +22,7 @@ export const appendOnlyCommands = new Set<Command['name']>(['registerCustomerWit
 export const overwriteCommands = new Set<Command['name']>(['setTechnicianGoals', 'setTeamGoal', 'updateCustomer', 'updateVehicle', 'editNote', 'upsertCatalog', 'updateSettings', 'upsertUser', 'upsertStockItem']);
 
 export function commandTargets(c: Command): Target[] {
+  if (c.name === 'saveInsuranceClaim') return target('job', c.args[0]);
   if (jobCommands.has(c.name)) return target('job', c.args[0]);
   if (appointmentCommands.has(c.name)) return target('appointment', c.args[0]);
   if (c.name === 'openJob') return target('appointment', (c.args[0] as { appointmentId?: unknown } | undefined)?.appointmentId);

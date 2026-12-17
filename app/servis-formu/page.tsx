@@ -81,7 +81,10 @@ function ServiceForm() {
           <tr className="grand"><th>Genel toplam</th><td>{money(t.total)}</td></tr>
           <tr><th>Tahsil edilen</th><td>{money(amountPaid(job))}</td></tr><tr><th>Kalan bakiye</th><td>{money(balance(job))}</td></tr>
         </tbody></table></div></section>}
-      {job.payments.length > 0 && <section><h2>Tahsilatlar</h2><table className="sheet-table"><thead><tr><th>Tarih</th><th>Yöntem</th><th className="num">Tutar</th></tr></thead><tbody>{job.payments.map(p => <tr key={p.id}><td>{fmtDateTime(p.at)}</td><td>{p.method}</td><td className="num">{money(p.amount)}</td></tr>)}</tbody></table></section>}
+      {job.insurance && <section><h2>Sigorta / kasko</h2><p>{job.insurance.kind} · {job.insurance.insurer} · {job.insurance.status}</p>
+        {job.insurance.status === 'Onaylandı' && <p>Şirketin onayladığı pay: {money(job.insurance.approvedAmount)}. Müşteri payı (muafiyet / kapsam dışı dahil): {money(amountDue(job) - job.insurance.approvedAmount)}. Şirket onayı, tahsilat değildir.</p>}
+      </section>}
+      {job.payments.length > 0 && <section><h2>Tahsilatlar</h2><table className="sheet-table"><thead><tr><th>Tarih</th><th>Ödeyen / yöntem</th><th className="num">Tutar</th></tr></thead><tbody>{job.payments.map(p => <tr key={p.id}><td>{fmtDateTime(p.at)}</td><td>{p.payer === 'Sigorta' ? 'Sigorta şirketi' : 'Müşteri'} · {p.method}</td><td className="num">{money(p.amount)}</td></tr>)}</tbody></table></section>}
       <section className="sheet-grid"><div><h2>Sonraki bakım</h2><p>{v.nextServiceDate ? fmtDate(v.nextServiceDate) : '—'} {v.nextServiceKm ? `veya ${km(v.nextServiceKm)}` : ''} (hangisi önce gelirse)</p></div><div><h2>Teslim notu</h2><p>{job.deliveryNote || '—'}</p></div></section>
       <footer className="sheet-sign"><div><span>Teslim eden</span><b>{staffName(state, job.advisorId)}</b></div><div><span>Teslim alan (müşteri)</span><b>&nbsp;</b></div></footer>
       <p className="sheet-foot">Bu form fatura yerine geçmez. İşlem tutarı {money(amountDue(job))}. Belge {fmtDateTime(new Date().toISOString())} tarihinde oluşturuldu.</p>

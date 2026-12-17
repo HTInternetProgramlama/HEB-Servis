@@ -4,14 +4,14 @@ import { useApp } from './store';
 import { Button, Field, FormError, Modal } from './ui';
 import { Icon } from './icons';
 import { ShareSheet } from './share-sheet';
-import { balance, recordPayment } from '@/lib/commands';
+import { balance, insuranceBalances, recordPayment } from '@/lib/commands';
 import { recordPayment as checkPayment } from '@/lib/rules';
 import { money, moneyInput, parseMoney, plateText, uid } from '@/lib/format';
 import { receiptMessage } from '@/lib/share';
-import type { Job, PaymentMethod } from '@/lib/types';
+import type { Job, PaymentMethod, PaymentPayer } from '@/lib/types';
 
 type Phase = 'form' | 'device' | 'done';
-interface Draft { amount: number; method: PaymentMethod; note: string; at: string; auth: string; ref: string; last4: string }
+interface Draft { amount: number; method: PaymentMethod; payer: PaymentPayer; note: string; at: string; auth: string; ref: string; last4: string }
 
 const reduced = () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const digits = (n: number) => Array.from({ length: n }, () => Math.floor(Math.random() * 10)).join('');
@@ -26,7 +26,10 @@ export function PaymentForm({ open, onClose, job }: { open: boolean; onClose: ()
   const [phase, setPhase] = useState<Phase>('form');
   const [error, setError] = useState('');
   const [draft, setDraft] = useState<Draft | null>(null);
-  const [method, setMethod] = useState<PaymentMethod>('Kredi kartı');
+  const sums = insuranceBalances(job);
+  const [method, setMethod] = useState<PaymentMethod>(() => sums.customerRemaining === 0 && sums.insuranceRemaining > 0 ? 'Havale/EFT' : 'Kredi kartı');
+  const [payer, setPayer] = useState<PaymentPayer>(() => sums.customerRemaining === 0 && sums.insuranceRemaining > 0 ? 'Sigorta' : 'Müşteri');
+  const payerRemaining = payer === 'Sigorta' ? sums.insuranceRemaining : sums.customerRemaining;
   const open_ = balance(job);
   const customer = state.customers.find(c => c.id === job.customerId)!;
   const vehicle = state.vehicles.find(v => v.id === job.vehicleId)!;
@@ -37,35 +40,41 @@ export function PaymentForm({ open, onClose, job }: { open: boolean; onClose: ()
     try {
       const amount = parseMoney(String(f.get('amount')));
       // Animasyondan önce kuralı kuru çalıştır: hatalı tutarda cihaz hiç açılmaz.
-      checkPayment(state, { userId: 'dry', name: 'dry', role: 'advisor' }, job.id, { key: key + '-dry', amount, method, note: '' });
-      setDraft({ amount, method, note: String(f.get('note') ?? ''), at: new Date().toISOString(), auth: digits(6), ref: digits(12), last4: digits(4) });
+      checkPayment(state, { userId: 'dry', name: 'dry', role: 'advisor' }, job.id, { key: key + '-dry', amount, method, payer, note: '' });
+      setDraft({ amount, method, payer, note: String(f.get('note') ?? ''), at: new Date().toISOString(), auth: digits(6), ref: digits(12), last4: digits(4) });
       setPhase('device');
     } catch (err) { setError(err instanceof Error ? err.message : 'Tutar geçersiz.') }
   }
   async function commit() {
     if (!draft) return 'Tutar yok';
-    return run((s, a) => recordPayment(s, a, job.id, { key, amount: draft.amount, method: draft.method, note: draft.note || (draft.method === 'Kredi kartı' ? `Onay ${draft.auth}` : '') }), `${money(draft.amount)} tahsilat kaydedildi (${draft.method})`, job.no);
+    return run((s, a) => recordPayment(s, a, job.id, { key, amount: draft.amount, method: draft.method, payer: draft.payer, note: draft.note || (draft.method === 'Kredi kartı' ? `Onay ${draft.auth}` : '') }), `${money(draft.amount)} tahsilat kaydedildi (${draft.payer} · ${draft.method})`, job.no);
   }
 
   const title = phase === 'form' ? 'Tahsilat' : phase === 'device' ? (method === 'Kredi kartı' ? 'Kartla ödeme' : method === 'Nakit' ? 'Nakit tahsilat' : 'Havale / EFT kaydı') : 'Tahsilat tamamlandı';
   return <Modal open={open} closeLocked={phase === 'device'} onClose={onClose} title={title} sub={`${job.no} · ${plateText(vehicle.plate)} · kalan ${money(open_)}`} width={phase === 'form' ? 500 : 860}>
     {phase === 'form' && <form className="form" onSubmit={start}>
       <FormError error={error} />
+      <Field label="Ödemeyi yapan" hint={`${payer === 'Sigorta' ? 'Sigorta şirketinden' : 'Müşteriden'} kalan: ${money(payerRemaining)}`}>
+        <select value={payer} onChange={e => { setPayer(e.target.value as PaymentPayer); if (e.target.value === 'Sigorta') setMethod('Havale/EFT'); }}>
+          <option>Müşteri</option><option disabled={job.insurance?.status !== 'Onaylandı' || sums.needsReview}>Sigorta</option>
+        </select>
+      </Field>
       <div className="method-pick" role="radiogroup" aria-label="Ödeme yöntemi">
         {([['Kredi kartı', 'wallet', 'POS ile kart'], ['Nakit', 'receipt', 'Kasaya nakit'], ['Havale/EFT', 'building', 'Banka dekontu']] as const).map(([m, icon, sub]) =>
           <button type="button" role="radio" aria-checked={method === m} key={m} className={method === m ? 'active' : ''} onClick={() => setMethod(m)}><Icon name={icon} size={18} /><b>{m}</b><small>{sub}</small></button>)}
       </div>
       <div className="grid-2">
-        <Field label="Tutar (₺)"><input name="amount" required inputMode="decimal" defaultValue={moneyInput(draft?.amount ?? open_)} className="num big-input" /></Field>
+        <Field label="Tutar (₺)"><input key={payer} name="amount" required inputMode="decimal" defaultValue={moneyInput(draft?.payer === payer ? draft.amount : payerRemaining)} className="num big-input" /></Field>
         <Field label={method === 'Havale/EFT' ? 'Dekont / açıklama' : 'Açıklama'}><input name="note" defaultValue={draft?.note} maxLength={160} placeholder={method === 'Havale/EFT' ? 'Ör. dekont no' : 'İsteğe bağlı'} /></Field>
       </div>
       <p className="form-note"><Icon name="lock" size={14} />İşlem anahtarı <code>{key.slice(0, 8)}</code> — aynı tahsilat iki kez kaydedilmez. Ekrandaki cihaz canlandırmadır; gerçek kart çekimi yapılmaz.</p>
-      <div className="form-actions"><Button onClick={onClose}>Vazgeç</Button><button className="btn primary" disabled={open_ <= 0}>{method === 'Kredi kartı' ? 'POS’a gönder' : 'Tahsilatı kaydet'}<Icon name="arrow" size={14} /></button></div>
+      <p className="small muted">Yalnız servise ulaşan ödemeleri kaydedin. Şirketin müşteriye ödediği tazminat, servisin tahsilatı değildir.</p>
+      <div className="form-actions"><Button onClick={onClose}>Vazgeç</Button><button className="btn primary" disabled={payerRemaining <= 0}>{method === 'Kredi kartı' ? 'POS’a gönder' : 'Tahsilatı kaydet'}<Icon name="arrow" size={14} /></button></div>
     </form>}
 
     {phase !== 'form' && draft && <PaymentStage draft={draft} job={job} done={phase === 'done'} commit={commit}
       onFail={msg => { setError(msg); setPhase('form') }} onDone={() => setPhase('done')}
-      share={<ShareSheet compact name={customer.name} phone={customer.phone} email={customer.email || undefined} subject={`${job.no} tahsilat bilgisi`} text={receiptMessage(state, { ...job, payments: [...job.payments.filter(p => p.key !== key), { id: key, key, amount: draft.amount, method: draft.method, note: '', at: draft.at, by: '' }] }, { id: key, key, amount: draft.amount, method: draft.method, note: '', at: draft.at, by: '' }, typeof location !== 'undefined' ? location.origin : '')} />}
+      share={<ShareSheet compact name={customer.name} phone={customer.phone} email={customer.email || undefined} subject={`${job.no} tahsilat bilgisi`} text={receiptMessage(state, { ...job, payments: [...job.payments.filter(p => p.key !== key), { id: key, key, amount: draft.amount, method: draft.method, payer: draft.payer, note: '', at: draft.at, by: '' }] }, { id: key, key, amount: draft.amount, method: draft.method, payer: draft.payer, note: '', at: draft.at, by: '' }, typeof location !== 'undefined' ? location.origin : '')} />}
       onClose={onClose} />}
   </Modal>;
 }
@@ -202,6 +211,7 @@ function Receipt({ draft, job }: { draft: Draft; job: Job }) {
     {row('TARİH', d.toLocaleDateString('tr-TR'))}
     {row('SAAT', d.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }))}
     {row('İŞ EMRİ', job.no)}
+    {row('ÖDEYEN', draft.payer === 'Sigorta' ? 'SİGORTA ŞİRKETİ' : 'MÜŞTERİ')}
     {row('PLAKA', plateText(v.plate))}
     {draft.method === 'Kredi kartı' && <>
       {row('KART', `**** **** **** ${draft.last4}`)}

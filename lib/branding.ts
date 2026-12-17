@@ -21,7 +21,7 @@ export const navPages = [
   { href: '/randevular', label: 'Randevu takvimi' }, { href: '/atolye', label: 'Atölye panosu' }, { href: '/is-emirleri', label: 'İş emirleri' },
   { href: '/teklifler', label: 'Teklif onayları' }, { href: '/yapay-zeka', label: 'Yapay zekâ asistanı' }, { href: '/musteriler', label: 'Müşteriler' },
   { href: '/araclar', label: 'Araçlar' }, { href: '/hatirlatmalar', label: 'Bakım hatırlatmaları' }, { href: '/tahsilat', label: 'Tahsilat' },
-  { href: '/raporlar', label: 'Raporlar' }, { href: '/katalog', label: 'Parça ve işçilik' }, { href: '/stok', label: 'Stok takibi' },
+    { href: '/raporlar', label: 'Raporlar' }, { href: '/sigorta', label: 'Sigorta ve kasko' }, { href: '/katalog', label: 'Parça ve işçilik' }, { href: '/stok', label: 'Stok takibi' },
   { href: '/teknisyen-rozetleri', label: 'Teknisyen başarıları' }, { href: '/gunluk', label: 'İşlem günlüğü' },
 ] as const;
 export type NavHref = typeof navPages[number]['href'];

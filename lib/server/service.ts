@@ -48,7 +48,7 @@ export function visibleState(s: State, a: Actor): State {
   // Müşteri yalnız teslim zamanı değişikliğinin notunu görür (danışman bunu müşteriye iletilecek gerekçe olarak yazar).
   // Teknisyen: yalnız atandığı işler. Ödeme, teslim/bakiye açıklaması, müşteri görüşme notu ve teklif taslağı içeriği gönderilmez.
   else jobs = jobs.filter(j => j.technicianId === a.userId).map(j => ({
-    ...j, payments: [], deliveryNote: '',
+    ...j, payments: [], deliveryNote: '', insurance: undefined,
     history: j.history.map(h => h.status === 'Teslim edildi' ? { ...h, note: '' } : h),
     // Taslak sürüm görünür kalır (durum düğmeleri doğru çalışsın) ama kalemleri ve notu gönderilmez.
     estimates: j.estimates.map(e => e.status === 'Taslak' ? { ...e, lines: [], note: '' } : { ...e, decision: e.decision && { ...e.decision, note: '' } }),

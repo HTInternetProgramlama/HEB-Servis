@@ -1,6 +1,6 @@
 import { detailHref, pagesBasePath } from '@/lib/routes';
 import type { Customer, Estimate, Job, Payment, State, Vehicle } from './types';
-import { amountDue, balance, estimateTotals } from './rules';
+import { amountDue, balance, estimateTotals, insuranceBalances } from './rules';
 import { fmtDate, fmtDateTime, km, money, plateText } from './format';
 
 /** 0555 123 45 67 → 905551234567 (wa.me biçimi). Geçersizse boş döner. */
@@ -28,11 +28,12 @@ export function receiptMessage(state: State, job: Job, p: Payment, origin: strin
   const { c, v, co } = ctx(state, job);
   return [
     `Sayın ${c.kind === 'Kurumsal' ? c.name : first(c.name)},`,
-    `${plateText(v.plate)} plakalı aracınız için ${money(p.amount)} tutarındaki ${p.method.toLocaleLowerCase('tr')} ödemeniz alınmıştır.`,
+      p.payer === 'Sigorta' ? `${plateText(v.plate)} plakalı aracınızın servis işlemleri için sigorta şirketinden ${money(p.amount)} tahsil edilmiştir.` : `${plateText(v.plate)} plakalı aracınız için ${money(p.amount)} tutarındaki ${p.method.toLocaleLowerCase('tr')} ödemeniz alınmıştır.`,
     '',
     `İş emri: ${job.no}`,
     `Tarih: ${fmtDateTime(p.at)}`,
-    `Kalan bakiye: ${money(balance(job))}`,
+    `Servis toplam bakiyesi: ${money(balance(job))}`,
+    ...(job.insurance ? [`Müşteriden kalan: ${money(insuranceBalances(job).customerRemaining)}`, `Sigortadan kalan: ${money(insuranceBalances(job).insuranceRemaining)}`] : []),
     '',
     `Servis kaydınız: ${origin}${pagesBasePath}${detailHref('/portal/servis', job.id)}`,
     `${co.name} · ${co.phone}`,
