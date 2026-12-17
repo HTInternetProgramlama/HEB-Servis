@@ -52,7 +52,7 @@ function VehicleDetail() {
               <p className="muted small">{j.intake.complaint}</p>
               <p className="small">{j.inspections.filter(i=>!inspectionPending(i)).length} kontrol sonucu · {j.inspections.filter(i=>i.repair).length} onarım · {j.inspections.filter(i=>i.repair?.verification).length} son kontrol</p>
               {j.deliveryNote&&<p className="small">Teslim: {j.deliveryNote}</p>}
-              <Link className="small" href={detailHref('/servis-formu',j.id)} target="_blank" rel="noopener noreferrer">Fotoğraflı servis formu ↗</Link>
+              <Link className="small" href={detailHref('/servis-formu',j.id)} target="_blank" rel="noopener noreferrer">Servis formu ↗</Link>
               {can(actor, 'payment.read') && amountDue(j) > 0 && <p className="small">Onaylı iş: <b>{money(amountDue(j))}</b></p>}
             </div>
           </li>)}</ol> : <Empty icon="wrench" title="Servis kaydı yok" />}

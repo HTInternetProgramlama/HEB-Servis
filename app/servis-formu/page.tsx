@@ -27,6 +27,7 @@ function ServiceForm() {
   const [phase, setPhase] = useState<'printing' | 'done'>('printing');
   const [share, setShare] = useState(false);
   const [mediaReady,setMediaReady]=useState(false);
+  const [photos,setPhotos]=useState({count:0,loading:true,error:''});
   useEffect(() => { if (ready && !actor) router.replace('/giris') }, [ready, actor, router]);
   useEffect(() => {
     if (!ready) return;
@@ -51,6 +52,7 @@ function ServiceForm() {
         <button className="btn primary" disabled={!mediaReady} onClick={() => print()}><Icon name="printer" size={14} />{mediaReady?'Yazdır / PDF kaydet':'Fotoğraflar hazırlanıyor…'}</button>
       </div>
     </div>
+    {!photos.loading&&photos.count===0&&!photos.error&&actor.role!=='customer'&&<p className="no-print small muted" style={{width:'min(210mm,100%)',margin:'0 auto 12px'}}>Bu form için müşteriye açık fotoğraf yok. Sonucu beklenen veya müşteriye kapalı kontrollerin fotoğrafları forma eklenmez.</p>}
     <div className={'printjob ' + phase} key={run}>
       <div className="printer no-print" aria-hidden="true">
         <div className="printer-top"><span className="printer-tray" /></div>
@@ -91,7 +93,7 @@ function ServiceForm() {
       </section>}
       {job.insurance?.status==='Onaylandı'&&<p>Müşteriden kalan: {money(insuranceBalances(job).customerRemaining)} · Şirketten kalan: {money(insuranceBalances(job).insuranceRemaining)}.</p>}
       {job.payments.length > 0 && <section><h2>Tahsilatlar</h2><table className="sheet-table"><thead><tr><th>Tarih</th><th>Ödeyen / yöntem</th><th className="num">Tutar</th></tr></thead><tbody>{job.payments.map(p => <tr key={p.id}><td>{fmtDateTime(p.at)}</td><td>{p.payer === 'Sigorta' ? 'Sigorta şirketi' : 'Müşteri'} · {p.method}</td><td className="num">{money(p.amount)}</td></tr>)}</tbody></table></section>}
-      <section><h2>Fotoğraflı servis kaydı</h2><p className="small">Müşteriye açık fotoğraflar, ilgili kontrol veya aşama başlığıyla gösterilir.</p><MediaGallery jobId={job.id} sharedOnly printMode onReady={setMediaReady}/></section>
+      <section hidden={photos.count===0&&!photos.error}><h2>Servis fotoğrafları</h2><MediaGallery jobId={job.id} sharedOnly printMode empty={false} onReady={setMediaReady} onContents={setPhotos}/></section>
       <section className="sheet-grid"><div><h2>Sonraki bakım</h2><p>{v.nextServiceDate ? fmtDate(v.nextServiceDate) : '—'} {v.nextServiceKm ? `veya ${km(v.nextServiceKm)}` : ''} (hangisi önce gelirse)</p></div><div><h2>Teslim notu</h2><p>{job.deliveryNote || '—'}</p></div></section>
       <footer className="sheet-sign"><div><span>Teslim eden</span><b>{staffName(state, job.advisorId)}</b></div><div><span>Teslim alan (müşteri)</span><b>&nbsp;</b></div></footer>
       <p className="sheet-foot">Bu form fatura yerine geçmez. İşlem tutarı {money(amountDue(job))}. Belge {fmtDateTime(new Date().toISOString())} tarihinde oluşturuldu.</p>

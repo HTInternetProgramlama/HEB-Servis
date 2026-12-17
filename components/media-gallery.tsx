@@ -21,14 +21,15 @@ export function AnalysisResult({ analysis }: { analysis: PhotoAnalysis }) {
     {([['Fotoğrafta görülenler',analysis.observations],['Olasılıklar — doğrulanmalı',analysis.possibilities],['Teknisyenin yapacağı kontroller',analysis.checks],['Görselin sınırları',analysis.limitations]] as const).map(([label,items])=>items.length>0&&<div key={label}><b>{label}</b><ul>{items.map((v,i)=><li key={i}>{v}</li>)}</ul></div>)}
     <small className="muted">{analysis.engine} · {fmtDateTime(analysis.at)} · Muayene veya kesin teşhis yerine geçmez.</small></div>;
 }
-export function MediaGallery({ vehicleId, jobId, inspectionId, writable=false, compact=false, printMode=false, sharedOnly=false, empty=true, onReady }: {
-  vehicleId?:string; jobId?:string; inspectionId?:string; writable?:boolean; compact?:boolean; printMode?:boolean; sharedOnly?:boolean; empty?:boolean; onReady?:(ready:boolean)=>void;
+export function MediaGallery({ vehicleId, jobId, inspectionId, writable=false, compact=false, printMode=false, sharedOnly=false, empty=true, onReady,onContents }: {
+  vehicleId?:string; jobId?:string; inspectionId?:string; writable?:boolean; compact?:boolean; printMode?:boolean; sharedOnly?:boolean; empty?:boolean; onReady?:(ready:boolean)=>void; onContents?:(state:{count:number;loading:boolean;error:string})=>void;
 }) {
   const { state,actor }=useStore();
   const scope=(actor?.userId??'')+':'+(actor?.role??'');
   const resolvedJob=jobId??(inspectionId?state?.jobs.find(j=>j.inspections.some(i=>i.id===inspectionId))?.id:undefined);
   const [items,setItems]=useState<ServiceMedia[]>([]),[error,setError]=useState(''),[loading,setLoading]=useState(true),[upload,setUpload]=useState(false),[zoom,setZoom]=useState<ServiceMedia>(),[busy,setBusy]=useState('');
   const [loaded,setLoaded]=useState<Record<string,boolean>>({});
+  useEffect(()=>{onContents?.({count:items.length,loading,error})},[items.length,loading,error,onContents]);
   useEffect(()=>{onReady?.(!loading&&items.every(item=>!item.url||loaded[item.url]));},[items,loaded,loading,onReady]);
   const query=new URLSearchParams({...vehicleId?{vehicleId}:{},...resolvedJob?{jobId:resolvedJob}:{},...inspectionId&&!resolvedJob?{inspectionId}:{},...sharedOnly?{shared:'1'}:{}}).toString();
   const version=state?.jobs.flatMap(j=>j.inspections.filter(i=>!inspectionId||i.id===inspectionId).map(i=>i.photoPath??'')).join('|');

@@ -264,6 +264,7 @@ export function allowedMoves(job: Job, actor: Actor): JobStatus[] {
   return transitions[job.status].filter(s => {
     if (actor.role === 'technician' && !technicianMoves.includes(s)) return false;
     if (s === 'İptal') return job.payments.length === 0 && actor.role !== 'technician';
+    if (s === 'Son kontrol' && !approvedEstimate(job)) return false;
     // Ek iş teklifi reddedilirse daha önce onaylanan kapsamla işe devam edilir; hiç onay yoksa araç işlem yapılmadan teslime hazırlanır.
     if (job.status === 'Onay bekliyor' && s === 'İşlemde') return latest?.status === 'Onaylandı' || (latest?.status === 'Reddedildi' && !!approvedEstimate(job));
     if (job.status === 'Onay bekliyor' && s === 'Teslime hazır') return latest?.status === 'Reddedildi' && !approvedEstimate(job);

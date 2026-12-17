@@ -3,6 +3,8 @@ import { detailHref } from '@/lib/routes';
 import styles from './inspection-list.module.css';
 import { InspectionPhoto } from '@/components/inspection-photo';
 import { MediaGallery } from '@/components/media-gallery';
+import { JobWorkflowGuide } from '@/components/job-workflow';
+import { jobMoveLabel } from '@/lib/job-workflow';
 import { InspectionRepairs } from '@/components/inspection-repairs';
 import { CallHistory } from '@/components/call-history';
 import { Suspense, useState } from 'react';
@@ -65,7 +67,7 @@ function JobDetail() {
       sub={<>{serviceName(state, job.serviceId)} · kabul {fmtDateTime(job.createdAt)} · danışman {staffName(state, job.advisorId)}</>}
       actions={<>
         <Link className="btn" href={detailHref('/araclar/detay', vehicle.id)}><Icon name="car" size={15} />Araç dosyası</Link>
-        {moves.filter(m => m !== 'İptal').map(m => <Button key={m} variant="primary" onClick={() => doMove(m)}>{m === 'Teslime hazır' && job.status === 'Onay bekliyor' ? 'İşlemsiz teslime hazırla' : m}<Icon name="arrow" size={14} /></Button>)}
+        {moves.filter(m => m !== 'İptal').map(m => <Button key={m} variant="primary" onClick={() => doMove(m)}>{jobMoveLabel(m,job.status)}<Icon name="arrow" size={14} /></Button>)}
         {job.status === 'Teslime hazır' && can(actor, 'payment.write') && <Button variant="primary" icon="check" onClick={() => setModal('deliver')}>Teslim et</Button>}
         {showMoney && balance(job) > 0 && <Button icon="wallet" onClick={() => setModal('payment')}>Tahsilat</Button>}
         {job.status === 'Teslim edildi' && can(actor, 'evaluation.write') && <Button icon="star" onClick={() => setModal('evaluate')}>Ziyareti değerlendir</Button>}
@@ -73,7 +75,8 @@ function JobDetail() {
         {moves.includes('İptal') && <Button variant="ghost" onClick={() => setModal('cancel')}>İptal et</Button>}
       </>} />
 
-    {job.status !== 'İptal' && <ol className="stepper">{flow.map((f, i) => <li key={f} className={i < step ? 'done' : i === step ? 'current' : ''}><span>{i < step ? <Icon name="check" size={12} /> : i + 1}</span>{f === 'İşlemde' && job.status === 'Parça bekliyor' ? 'Parça bekliyor' : f}</li>)}</ol>}
+    {job.status !== 'İptal' && <ol className="stepper">{flow.map((f, i) => <li key={f} className={i < step ? 'done' : i === step ? 'current' : ''}><span>{i < step ? <Icon name="check" size={12} /> : i + 1}</span>{f === 'İşlemde' && job.status === 'Parça bekliyor' ? 'Parça bekliyor' : f==='Onay bekliyor'?'Müşteri onayı':f}</li>)}</ol>}
+    <JobWorkflowGuide job={job} onTab={setTab}/>
 
     <div className="detail-layout">
       <div className="detail-main">
@@ -376,10 +379,10 @@ function EstimatePanel({ job }: { job: Job }) {
       </div>
     </Card>
     {e.decision && <div className={'banner ' + (e.decision.result === 'Onaylandı' ? 'ok' : 'bad')}><Icon name={e.decision.result === 'Onaylandı' ? 'check' : 'x'} size={15} /><div><strong>{e.decision.result}</strong> · {e.decision.channel} · {e.decision.by} · {fmtDateTime(e.decision.at)}{e.decision.note && <p>{e.decision.note}</p>}</div></div>}
-    {editable && <div className="action-bar"><span className="muted small">Gönderildikten sonra bu sürüm değiştirilemez; değişiklik yeni sürüm gerektirir ve önceki onay geçerliliğini yitirir.</span>
+    {editable && <div className="action-bar"><span className="muted small">Gönderildikten sonra bu sürüm değiştirilemez. Yeni veya değişen kapsam için müşterinin yeni teklif sürümüne karar vermesi gerekir.</span>
       <Button variant="primary" icon="mail" onClick={() => run((s, a) => sendEstimate(s, a, job.id), `Teklif v${e.version} müşteri onayına gönderildi`, job.no).then(err => { if (!err) setShare(true) })}>Müşteri onayına gönder</Button></div>}
     {writable && e.status === 'Gönderildi' && e.id === latest?.id && <div className="action-bar"><span className="muted small">Müşteri portaldan karar verebilir. Telefon veya şubede alınan kararı buradan kaydedin.</span>
-      <div className="btn-row"><Button icon="mail" onClick={() => setShare(true)}>Müşteriye ilet</Button><Button onClick={() => setDecide('Reddedildi')}>Ret kaydet</Button><Button variant="primary" icon="check" onClick={() => setDecide('Onaylandı')}>Onay kaydet</Button></div></div>}
+      <div className="btn-row"><Button icon="mail" onClick={() => setShare(true)}>Müşteriye ilet</Button><Button onClick={() => setDecide('Reddedildi')}>Müşterinin reddini kaydet</Button><Button variant="primary" icon="check" onClick={() => setDecide('Onaylandı')}>Müşterinin onayını kaydet</Button></div></div>}
     {lineModal && <LineForm open job={job} line={e.lines.find(l => l.id === lineModal.lineId)} onClose={() => setLineModal(null)} />}
     {decide && <DecisionModal job={job} estimate={e} result={decide} onClose={() => setDecide(null)} />}
     {share && latest && <Modal open title={`Teklif v${latest.version} müşteriye iletilsin`} sub={`Portal bağlantısı ile onaylanabilir · ${customer.preference} tercih ediyor`} onClose={() => setShare(false)} width={760}>
@@ -392,9 +395,10 @@ function EstimatePanel({ job }: { job: Job }) {
 function DecisionModal({ job, estimate, result, onClose }: { job: Job; estimate: Estimate; result: 'Onaylandı' | 'Reddedildi'; onClose: () => void }) {
   const { run } = useApp();
   const { error, busy, submit } = useFormRunner();
-  return <Modal open title={result === 'Onaylandı' ? `Teklif v${estimate.version} onayını kaydet` : `Teklif v${estimate.version} reddini kaydet`} sub={`Genel toplam ${money(estimateTotals(estimate).total)}`} onClose={onClose} width={480}>
+  return <Modal open title={result === 'Onaylandı' ? `Müşterinin teklif v${estimate.version} onayını kaydet` : `Müşterinin teklif v${estimate.version} reddini kaydet`} sub={`Genel toplam ${money(estimateTotals(estimate).total)}`} onClose={onClose} width={480}>
     <form className="form" onSubmit={e => { e.preventDefault(); const f = new FormData(e.currentTarget); submit(() => run((s, a) => decideEstimate(s, a, job.id, estimate.id, result, String(f.get('channel')) as Channel, String(f.get('note'))), `Teklif v${estimate.version}: ${result} (${f.get('channel')})`, job.no), onClose) }}>
       <FormError error={error} />
+      <p className="small muted">Müşteriden aldığınız kararı, görüşme kanalı ve açıklamasıyla kaydedin. Müşteri onayı kaydedilince iş emri otomatik İşlemde aşamasına geçer.</p>
       <Field label="Kanal"><select name="channel"><option>Telefon</option><option>Şube</option></select></Field>
       <Field label="Görüşme açıklaması" hint="Kiminle, ne zaman görüşüldü; hangi kalemler konuşuldu"><textarea name="note" rows={3} required minLength={5} maxLength={400} /></Field>
       <div className="form-actions"><Button onClick={onClose}>Vazgeç</Button><button className={'btn ' + (result === 'Onaylandı' ? 'primary' : 'danger')} disabled={busy}>{result === 'Onaylandı' ? 'Onayı kaydet' : 'Reddi kaydet'}</button></div>

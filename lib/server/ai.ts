@@ -16,6 +16,7 @@ import { conversationInspectionContext, conversationTurnLimit, entryModes, messa
 import { appendConversation, getConversation, requireConversationMode } from './ai-conversations';
 import { completeForm } from './form-completion';
 import { guideRecordContext, knowledgeVault, workshopKnowledge } from './workshop-knowledge';
+import {generalWorkflowAnswer,isWorkflowQuestion,jobWorkflow} from '../job-workflow';
 
 const CLAUDE_MODEL = 'claude-opus-5-5';
 /* Bütçe koruması (DeepSeek bakiyesi küçük): kişi başı günlük çağrı, tüm firma için aylık token tavanı.
@@ -427,6 +428,11 @@ async function guide(actor: Actor, text: unknown, history?: unknown, aliases = f
   const recordAction=job?{href:`${actor.role==='customer'?'/portal/servis':'/is-emirleri/detay'}?id=${encodeURIComponent(job.id)}`,label:'İş emrini aç'}:vehicle&&actor.role!=='customer'?{href:`/araclar/detay?id=${encodeURIComponent(vehicle.id)}`,label:'Araç dosyasını aç'}:undefined;
   const fallback=vehicle?`${plateText(vehicle.plate)} · ${vehicle.brand} ${vehicle.model} (${vehicle.year}). ${job?`Son ilgili iş emri ${job.no}: ${job.status}. Müşteri talebi: ${job.intake.complaint}. ${job.inspections.length} kontrol kaydı var; ${job.inspections.filter(i=>i.source==='Ön değerlendirme').length} kontrolün sonucu bekleniyor.`:'Bu araç için henüz iş emri yok.'} İsterseniz bulguları, servis geçmişini veya sonraki adımı birlikte inceleyebiliriz.`:'Şu an ayrıntılı yorum oluşturamadım; güncel kayıtlar için soruyu biraz daha somutlaştırabilirsiniz.';
   if(page.lookup.unmatchedPlates.length)return {answer:aliases?knowledge.vault.mask('Bu plaka için yetkili olduğunuz kayıtlarda eşleşme bulunamadı. Yazdığınız plakayı araç listesinden kontrol edebilirsiniz.'):'Bu plaka için yetkili olduğunuz kayıtlarda eşleşme bulunamadı. Yazdığınız plakayı araç listesinden kontrol edebilirsiniz.',ai:false,engine:'Kayıt araması',recordContext:{}};
+  if(isWorkflowQuestion(text)){
+    const workflow=job?jobWorkflow(job,actor):undefined;
+    const answer=workflow?`${workflow.title}. ${workflow.explanation}\n\nSizin yapacağınız: ${workflow.yourStep}`:generalWorkflowAnswer();
+    return {answer:aliases?knowledge.vault.mask(answer):answer,recordContext,action:recordAction&&workflow?{...recordAction,href:recordAction.href+(actor.role==='customer'?'':'&tab='+workflow.tab),label:'İlgili adımı aç'}:recordAction,ai:false,engine:'Servis iş kuralları'};
+  }
   if(await featureToday('guide')>=GUIDE_DAILY)return {answer:aliases?knowledge.vault.mask(fallback):fallback,action:recordAction,recordContext,ai:false,engine:'Güncel kayıtlar',notice:'Bugünkü AI sınırına ulaşıldı; güncel kayıt özeti gösteriliyor.'};
   const map = siteMap(actor.role);
   const names = [...state.customers.filter(c => scoped.customers.some(x => x.id === c.id)).map(c => c.name), ...state.users.map(u => u.name)];

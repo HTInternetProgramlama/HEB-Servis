@@ -7,6 +7,7 @@ import type { Actor, State } from '../types';
 import type { FormContext, FormMode, FormValues } from '../form-assistant';
 import { visibleState } from './service';
 import { fail } from './errors';
+import {jobWorkflow,workflowPolicy} from '../job-workflow';
 
 export function mentionedPlates(raw:string) {
   return [...new Set([...raw.matchAll(/(?<![\p{L}\d])((?:0[1-9]|[1-7]\d|8[01])[\s.-]*[a-zçğıöşüA-ZÇĞİÖŞÜ]{1,3}[\s.-]*\d{2,5})(?![\p{L}\d]|[\s.-]*\d)/gu)].map(m=>normalizePlate(m[1].replace(/[.-]/g,''))))];
@@ -124,6 +125,7 @@ export function workshopKnowledge(source: State, actor: Actor, raw: string, cont
   })).sort((a, b) => a.openJobs - b.openJobs || a.urgentJobs - b.urgentJobs || a.name.localeCompare(b.name, 'tr'));
   const financial = (can(actor, 'payment.read') || actor.role === 'customer') && ['workshop','record','insurance','line','payment','delivery','note'].includes(section);
   const jobView = (job: State['jobs'][number]) => ({ id: job.id, no: job.no, vehicleId: job.vehicleId, customerId: job.customerId,
+    ...(job.id===context.jobId?{workflow:jobWorkflow(job,actor)}:{}),
     vehicle: s.vehicles.find(v => v.id === job.vehicleId)?.plate, status: job.status, service: s.settings.services.find(service => service.id === job.serviceId)?.name,
     technician: s.users.find(user => user.id === job.technicianId)?.name, promisedAt: job.promisedAt, delivery: deliveryInfo(job).label, priority: job.priority ?? 'Normal',
     complaint: job.intake.complaint.slice(0, 240), checks: job.inspections.slice(0, 6).map(i => ({ item: i.item, result: i.result, source: i.source, repair: i.repair?.note.slice(0, 200), verification: i.repair?.verification?.note.slice(0, 200) })),
@@ -136,6 +138,7 @@ export function workshopKnowledge(source: State, actor: Actor, raw: string, cont
   const relevantCustomers = s.customers.filter(c => ownerMatches.some(o => o.id === c.id) || relevantVehicles.some(v => v.customerId === c.id));
   const data = {
     timestamp: new Date().toISOString(), timezone: 'Europe/Istanbul', today: today(), role: actor.role, selectedContext: context,
+    workflowGuide:section==='workshop'||context.jobId?workflowPolicy:undefined,
     company: { name: s.settings.company.name, branch: s.settings.company.branch, phone: s.settings.company.phone, email: s.settings.company.email, address: s.settings.company.address },
     hours: { start: s.settings.workStart, end: s.settings.workEnd, lunchStart: s.settings.breakStart, lunchEnd: s.settings.breakEnd, workDays: s.settings.workDays, dailyCapacity: s.settings.dailyCapacity },
     totals: { customers: s.customers.length, vehicles: s.vehicles.length, activeJobs: active.length, byStatus: Object.fromEntries([...new Set(active.map(j => j.status))].map(status => [status, active.filter(j => j.status === status).length])),
