@@ -96,7 +96,7 @@ export function inspectionIssue(inspection: Inspection) {
   return !inspectionPending(inspection) && inspection.result !== 'Uygun';
 }
 export function inspectionShared(inspection: Inspection) {
-  return !inspectionPending(inspection) && inspection.customerVisible;
+  return !inspectionPending(inspection);
 }
 export type InspectionRepairStep = 'repair' | 'verify';
 interface InspectionRepairEntry { note: string; at: string; by: string }

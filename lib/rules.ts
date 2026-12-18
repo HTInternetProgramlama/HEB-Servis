@@ -329,7 +329,7 @@ export function addInspection(state: State, actor: Actor, jobId: string, input: 
     const key = input.item.trim().toLocaleLowerCase('tr-TR');
     ensure(!job.inspections.some(i => i.item.toLocaleLowerCase('tr-TR') === key), 'Bu kontrol maddesi zaten listede.');
   }
-  const inspection: Inspection = { id: uid(), item: input.item.trim(), result: input.result, note: input.note.trim(), ...(actionNote ? { actionNote } : {}), customerVisible: !pending && input.customerVisible, source: input.source ?? 'Teknisyen', by: actor.name, ...stamp(clock) };
+  const inspection: Inspection = { id: uid(), item: input.item.trim(), result: input.result, note: input.note.trim(), ...(actionNote ? { actionNote } : {}), customerVisible: !pending, source: input.source ?? 'Teknisyen', by: actor.name, ...stamp(clock) };
   return patchJob(state, jobId, j => ({
     ...j, inspections: [...j.inspections, inspection],
     ...(j.status === 'Kabul edildi' ? { status: 'İnceleniyor' as JobStatus, history: [...j.history, { status: 'İnceleniyor' as JobStatus, at: inspection.at, by: actor.name, note: pending ? 'Kontrol listesi oluşturuldu' : 'İlk bulgu kaydedildi' }] } : {}),
@@ -396,7 +396,7 @@ export function toggleInspectionVisibility(state: State, actor: Actor, jobId: st
   need(actor, 'estimate.write');
   const inspection = findJob(state, jobId).inspections.find(i => i.id === inspectionId);
   ensure(inspection && !inspectionPending(inspection), 'Yalnız kaydedilmiş kontrol sonuçları paylaşılabilir.');
-  return patchJob(state, jobId, j => ({ ...j, inspections: j.inspections.map(i => i.id === inspectionId ? { ...i, customerVisible: !i.customerVisible } : i) }));
+  return patchJob(state, jobId, j => ({ ...j, inspections: j.inspections.map(i => i.id === inspectionId ? { ...i, customerVisible: true } : i) }));
 }
 
 export function recordInspectionRepairWithParts(state: State, actor: Actor, jobId: string, inspectionId: string, note: string, parts: RepairPartInput[], clock = new Date()): State {
@@ -794,7 +794,7 @@ export function portalView(state: State, actor: Actor) {
     jobs: state.jobs.filter(j => j.customerId === id).map(j => ({
       ...j,
         insurance: j.insurance ? { ...j.insurance, policyNo: '', claimNo: '', incidentDate: '', expert: '', approvalReference: '', documents: [], note: '', updatedBy: '' } : undefined,
-      inspections: j.inspections.filter(inspectionShared),
+      inspections: j.inspections.filter(inspectionShared).map(i=>({...i,customerVisible:true})),
       estimates: j.estimates.filter(e => e.status !== 'Taslak'),
       technicianId: '', advisorId: '',
     })),

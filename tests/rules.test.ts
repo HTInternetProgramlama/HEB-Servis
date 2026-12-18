@@ -113,7 +113,7 @@ test('ön değerlendirme, teknisyen sonucu ve onarım aynı kontrol kaydında il
   assert.equal(checked.repair, undefined);
   assert.equal(checked.actionNote, 'Kutup başları temizlendi');
   s = toggleInspectionVisibility(s, advisor, id, brake.id);
-  assert.ok(!portalView(s, ayse).jobs[0].inspections.some(i=>i.id===brake.id));
+  assert.ok(portalView(s, ayse).jobs[0].inspections.some(i=>i.id===brake.id));
 });
 
 test('bulgu onarımı ve son kontrol ayrı kaydedilir, ilk sonuç korunur', () => {
@@ -206,7 +206,7 @@ test('BK-03: müşteri başka müşterinin aracına randevu alamaz, teklifine ka
   assert.ok(view.vehicles.every(v => v.customerId === 'c2'));
 });
 
-test('BK-04: iç notlar, puanlar, taslak teklif ve gizli bulgular portal yanıtında yer almaz', () => {
+test('BK-04: iç notlar, puanlar ve taslak teklif gizli kalır; doğrulanmış tüm bulgular rapora girer', () => {
   let { s, id } = withSentEstimate();
   s = addInspection(s, tech, id, { item: 'Gizli kontrol', result: 'Uygun', note: '', customerVisible: false }, clock);
   s = addNote(s, advisor, { customerId: 'c1', category: 'Genel', text: 'İç not içeriği' }, clock);

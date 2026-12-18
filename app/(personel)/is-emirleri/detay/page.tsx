@@ -24,7 +24,7 @@ import {ChecklistAssistant} from '@/components/checklist-assistant';
 import { FormAssistant } from '@/components/form-assistant';
 import {
   addInspection, completeInspection, updateInspectionResult, allowedMoves, amountDue, amountPaid, approvedEstimate, balance, can, createEstimateDraft, decideEstimate, estimateTotals,
-  latestEstimate, lineTotals, moveJob, reassignJob, removeLine, sendEstimate, serviceName, setEstimateNote, staffName, technicians, toggleInspectionVisibility, insuranceBalances,
+  latestEstimate, lineTotals, moveJob, reassignJob, removeLine, sendEstimate, serviceName, setEstimateNote, staffName, technicians, insuranceBalances,
 } from '@/lib/commands';
 import { generateTechnicalDraft, type Suggestion } from '@/lib/advisor';
 import { fmtDate, fmtDateTime, km, money, qtyText } from '@/lib/format';
@@ -246,7 +246,7 @@ function Inspections({ job, onOpenRepair }: { job: Job; onOpenRepair: (inspectio
             {i.actionNote && <small className="cell-sub">{i.actionNote}</small>}
             {(inspectionIssue(i) || i.repair) && <div><Button size="sm" variant="link" onClick={() => onOpenRepair(i.id)}>Onarım ayrıntısı</Button></div>}
           </td>
-          <td>{pending ? <span className="small muted">Muayene bekleniyor</span> : can(actor, 'estimate.write') ? <button className={'vis-toggle ' + (i.customerVisible ? 'on' : '')} onClick={() => run((s, a) => toggleInspectionVisibility(s, a, job.id, i.id), i.customerVisible ? 'Bulgu servis içi olarak işaretlendi' : 'Bulgu müşteri raporuna eklendi', job.no)} aria-label={i.customerVisible ? 'Müşteriye açık' : 'Yalnız personel'}><Icon name={i.customerVisible ? 'eye' : 'eyeoff'} size={14} />{i.customerVisible ? 'Rapora dahil' : 'Servis içi'}</button> : <span className="small muted">{i.customerVisible ? 'Rapora dahil' : 'Servis içi'}</span>}</td>
+          <td><span className="small muted">{pending ? "Muayene bekleniyor" : "Rapora otomatik dahil"}</span></td>
         </tr>;
         })}</tbody>
       </table></div> : <Empty icon="clipboard" title="Henüz kontrol maddesi eklenmedi" />}
@@ -258,7 +258,7 @@ function Inspections({ job, onOpenRepair }: { job: Job; onOpenRepair: (inspectio
     {writable && <Card title="Tamamlanan kontrolü ekle">
       <form className="form" onSubmit={e => {
         e.preventDefault(); const f = new FormData(e.currentTarget); const form = e.currentTarget;
-        submit(() => run((s, a) => addInspection(s, a, job.id, { item: String(f.get('item')), result: String(f.get('result')) as InspectionResult, note: String(f.get('note')), actionNote: String(f.get('actionNote')), customerVisible: f.get('visible') === 'on' }), 'Kontrol bulgusu eklendi', job.no), () => {
+        submit(() => run((s, a) => addInspection(s, a, job.id, { item: String(f.get('item')), result: String(f.get('result')) as InspectionResult, note: String(f.get('note')), actionNote: String(f.get('actionNote')), customerVisible: true }), 'Kontrol bulgusu eklendi', job.no), () => {
           form.reset();
           setEntry({ item: '', note: '', result: '' });
           setEntryVersion(version => version + 1);
@@ -273,7 +273,7 @@ function Inspections({ job, onOpenRepair }: { job: Job; onOpenRepair: (inspectio
         <FormAssistant key={entryVersion} mode="inspection" context={{ jobId: job.id }} current={entry} onApply={draft => setEntry(previous => ({ item: typeof draft.item === 'string' ? draft.item : previous.item, note: typeof draft.note === 'string' ? draft.note : previous.note, result: typeof draft.result === 'string' ? draft.result : previous.result }))} placeholder="Ör. Sol ön balata 3 mm ölçüldü, takip edilmeli; lastik basınçları ayarlandı, müşteriye açık olsun." />
         <Field label="Kontrol sırasında yapılan işlem (isteğe bağlı)"><input name="actionNote" maxLength={300} placeholder="Ör. Lastik basınçları ayarlandı." /></Field>
         <datalist id="check-items">{['Ön fren balata kalınlığı', 'Arka fren balata kalınlığı', 'Fren diski yüzeyi', 'Fren hidroliği seviyesi ve nem oranı', 'Lastik diş derinliği', 'Akü sağlık testi', 'Motor yağı seviyesi', 'Soğutma sıvısı seviyesi', 'Ön düzen boşlukları', 'Amortisörler', 'Silecekler', 'Aydınlatma', 'Egzoz sistemi', 'OBD arıza kodları'].map(x => <option key={x} value={x} />)}</datalist>
-        <div className="row-between"><label className="check"><input type="checkbox" name="visible" defaultChecked /> Müşteriye açık</label><button className="btn primary" disabled={busy}>Bulguyu kaydet</button></div>
+        <div className="row-between"><span className="small muted">Kaydedilen sonuç müşteri raporuna otomatik eklenir.</span><button className="btn primary" disabled={busy}>Bulguyu kaydet</button></div>
       </form>
     </Card>}
 

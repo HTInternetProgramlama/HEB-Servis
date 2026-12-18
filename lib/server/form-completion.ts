@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import {completeWorklist} from './worklist-completion';
 import {completeChecklist} from './checklist-completion';
 import { damageAreas, draftSummary, formFields, formIssues, formLabels, formModes, type FormContext, type FormDraft, type FormMode, type FormValues } from '../form-assistant';
 import { fold, normalizePlate, today } from '../format';
@@ -99,10 +100,10 @@ export function parseLocalForm(mode: FormMode, raw: string, s: State): FormValue
 }
 
 function modePermission(actor: Actor, mode: FormMode, context: FormContext, s: State) {
-  const permission = ({ customer: 'customer.write', vehicle: 'vehicle.write', intake: 'job.create', appointment: 'appointment.manage', checklist: 'inspection.write', inspection: 'inspection.write', repair: 'inspection.write', verify: 'inspection.write', insurance: 'payment.write', line: 'estimate.write', payment: 'payment.write', delivery: 'delivery.write', note: 'note.write', stock: 'stock.write', movement: 'stock.write' } as const)[mode];
+  const permission = ({ customer: 'customer.write', vehicle: 'vehicle.write', intake: 'job.create', appointment: 'appointment.manage', worklist: 'inspection.write', checklist: 'inspection.write', inspection: 'inspection.write', repair: 'inspection.write', verify: 'inspection.write', insurance: 'payment.write', line: 'estimate.write', payment: 'payment.write', delivery: 'delivery.write', note: 'note.write', stock: 'stock.write', movement: 'stock.write' } as const)[mode];
   if (!can(actor, permission) && !(mode === 'appointment' && actor.role === 'customer')) fail(403, 'Bu form asistanına erişim yetkiniz yok.');
   for (const [key, records] of [['jobId', s.jobs], ['vehicleId', s.vehicles], ['customerId', s.customers], ['appointmentId', s.appointments]] as const) if (context[key] && !records.some(row => row.id === context[key])) fail(404, 'Seçili kayıt bulunamadı veya erişiminiz yok.');
-  if (['checklist', 'inspection', 'repair', 'verify', 'insurance', 'line', 'payment', 'delivery'].includes(mode) && !context.jobId) fail(400, 'Bu form için iş emri bağlamı gerekli.');
+  if (['worklist', 'checklist', 'inspection', 'repair', 'verify', 'insurance', 'line', 'payment', 'delivery'].includes(mode) && !context.jobId) fail(400, 'Bu form için iş emri bağlamı gerekli.');
   if (context.inspectionId && !s.jobs.find(j => j.id === context.jobId)?.inspections.some(i => i.id === context.inspectionId)) fail(404, 'Seçili bulguya erişilemiyor.');
   if (context.jobId && actor.role === 'technician' && s.jobs.find(j => j.id === context.jobId)?.technicianId !== actor.userId) fail(404, 'Bu iş emri size atanmamış.');
   if (context.itemId && !(s.stockItems ?? s.repairStock ?? []).some(item => item.id === context.itemId)) fail(404, 'Stok kartına erişilemiyor.');
@@ -124,6 +125,7 @@ export async function completeForm(s: State, actor: Actor, body: Record<string, 
   const userHistory = history.filter(v => v.role === 'user').map(v => v.text).join('\n');
   const raw = body.text.trim();
   const knowledge = workshopKnowledge(s, actor, userHistory + '\n' + raw, context, current, mode);
+  if (mode === 'worklist') return completeWorklist(s,actor,context,current,raw,history,model,revision);
   if (mode === 'checklist') return completeChecklist(s,actor,context,current,raw,history,model,revision);
   const schema = schemaFor(mode);
   const response = await model(

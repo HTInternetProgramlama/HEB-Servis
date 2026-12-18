@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { can, recordInspectionRepair, recordInspectionRepairWithParts, stockBalance } from '@/lib/commands';
 import { fmtDateTime, parseQty, qtyText, uid } from '@/lib/format';
 import { inspectionIssue, inspectionPending, type Inspection, type Job } from '@/lib/types';
+import {WorklistAssistant} from './worklist-assistant';
 import { FormAssistant } from './form-assistant';
 import { InspectionPhoto } from './inspection-photo';
 import { Icon } from './icons';
@@ -30,7 +31,7 @@ export function InspectionRepairs({ job, selectedId, onSelect, onOpenChecklist }
     </Empty></Card>;
   }
 
-  return <div className={styles.layout}>
+  return <div className="stack">{writable && <WorklistAssistant job={job}/>}<div className={styles.layout}>
     <Card title="Onarım ve takip" sub={`${job.inspections.length} kontrol noktası · ${job.inspections.filter(i=>i.repair).length} yapılan onarım. Her kontrolde tamir gerekmez.`} flush>
       <ul className={styles.findings}>
         {findings.map(inspection => <li key={inspection.id}>
@@ -79,7 +80,7 @@ export function InspectionRepairs({ job, selectedId, onSelect, onOpenChecklist }
         </li>
       </ol>
     </Card>
-  </div>;
+  </div></div>;
 }
 
 function WorkRecord({ title, record }: { title: string; record: { note: string; by: string; at: string } }) {
@@ -142,7 +143,7 @@ function WorkForm({ job, inspection, step }: { job: Job; inspection: Inspection;
       {canAddPart && <Button size="sm" icon="plus" onClick={() => setParts(rows => [...rows, { key: uid(), itemId: '', quantity: '1' }])}>Stoktan parça ekle</Button>}
     </fieldset>}
     <div className={styles.actions}>
-      {inspection.customerVisible && <small className="muted">Bu açıklama müşteriyle paylaşılır.</small>}
+      <small className="muted">Onarım ve son kontrol açıklamaları müşteri raporuna otomatik eklenir.</small>
       <Button type="submit" variant="primary" disabled={busy || note.trim().length < 3}>
         {repair ? 'Onarımı kaydet' : 'Son kontrolü doğrula'}
       </Button>

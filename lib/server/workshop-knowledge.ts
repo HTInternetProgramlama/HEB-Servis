@@ -157,8 +157,8 @@ export function workshopKnowledge(source: State, actor: Actor, raw: string, cont
     note: 'Listeler rolün izin verdiği kayıtlardır. Tutarlar TL, miktarlar normal birimdedir. Kayıt dışı bilgi ve uygunluğu bilinmeyen çalışma saatleri uydurulamaz. REF yer tutucularını aynen koru; sunucu kullanıcıya göstermeden geri çözer.',
   };
   const global=section==='workshop', intake=section==='intake', appointment=section==='appointment';
-  const needsVehicle=global||['record','customer','vehicle','intake','appointment','checklist','inspection','repair','verify','delivery','note'].includes(section);
-  const needsStock=['repair','stock','movement'].includes(section)||((global||section==='record')&&/stok|parca|filtre|balata|sarf/.test(q));
+  const needsVehicle=global||['record','customer','vehicle','intake','appointment','worklist','checklist','inspection','repair','verify','delivery','note'].includes(section);
+  const needsStock=['worklist','repair','stock','movement'].includes(section)||((global||section==='record')&&/stok|parca|filtre|balata|sarf/.test(q));
   const needsCatalog=section==='line'||(global||section==='record')&&/fiyat|teklif|katalog|ucret/.test(q);
   const sources=[...(needsVehicle?['İlgili müşteri ve araç kaydı']:[]),...(target?['Seçili iş emri ve kontrol kaydı']:[]),...(global||intake?['Teknisyen iş yükleri']:[]),...(global||intake||appointment?['Mesai ve hizmetler']:[]),...(global||appointment?['Güncel randevular']:[]),...(needsStock?['Stok miktarları']:[]),...(needsCatalog?['Parça / işçilik kataloğu']:[]),...(financial?['Yetkili ödeme / sigorta özeti']:[])];
   return {vault,techs,sources,data:vault.maskValue({...data,

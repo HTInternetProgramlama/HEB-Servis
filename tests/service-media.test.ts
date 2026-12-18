@@ -33,7 +33,7 @@ test('müşteriye kapalı veya henüz tamamlanmamış bulgunun fotoğrafı payla
   const link={vehicleId:job.vehicleId,jobId:job.id,inspectionId:finding.id,customerVisible:true};
   assert.equal(canReadMedia(s,owner,link),false);
   finding.source='Teknisyen';assert.equal(canReadMedia(s,owner,{...link,customerVisible:false}),true);
-  finding.customerVisible=false;assert.equal(canReadMedia(s,owner,link),false);
+  finding.customerVisible=false;assert.equal(canReadMedia(s,owner,link),true);
 });
 test('başka araç/iş emri/bulgu ilişkisi reddedilir; kapanan işe yükleme yapılamaz',()=>{
   const s=seed(),job=s.jobs[0],other=s.jobs.find(j=>j.vehicleId!==job.vehicleId)!;

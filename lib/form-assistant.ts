@@ -1,8 +1,9 @@
 import type { Damage, State } from './types';
 
-export const formModes = ['customer', 'vehicle', 'intake', 'appointment', 'checklist', 'inspection', 'repair', 'verify', 'insurance', 'line', 'payment', 'delivery', 'note', 'stock', 'movement'] as const;
+export const formModes = ['customer', 'vehicle', 'intake', 'appointment', 'checklist', 'worklist', 'inspection', 'repair', 'verify', 'insurance', 'line', 'payment', 'delivery', 'note', 'stock', 'movement'] as const;
 export type FormMode = typeof formModes[number];
 export type FormValues = Record<string, unknown>;
+export interface WorkRow { inspectionId:string; repairNote:string|null; verificationNote:string|null; parts:{itemId:string;quantity:number}[] }
 export interface ChecklistRow { inspectionId:string; result:'Uygun'|'Takip edilmeli'|'Acil'; note:string; actionNote:string }
 export interface FormContext { jobId?: string; inspectionId?: string; customerId?: string; vehicleId?: string; appointmentId?: string; itemId?: string; editing?: boolean }
 export interface FormIssue { field: string; label: string; message: string }
@@ -11,7 +12,7 @@ export interface FormDraft {
   summary: { field: string; label: string; value: string }[]; recommendations: string[];
   at: string; revision?: number; sources?: string[]; ai: boolean; engine: string; notice?: string;
 }
-export interface FormField { label: string; type?: 'number' | 'boolean' | 'damages' | 'parts' | 'list' | 'checks'; required?: boolean; max?: number; options?: readonly string[] }
+export interface FormField { label: string; type?: 'number' | 'boolean' | 'damages' | 'parts' | 'list' | 'checks' | 'work'; required?: boolean; max?: number; options?: readonly string[] }
 const f = (label: string, extra: Omit<FormField, 'label'> = {}): FormField => ({ label, ...extra });
 const vehicleFields = {
   plate: f('Plaka', { required: true, max: 12 }), brand: f('Marka', { required: true, max: 40 }), model: f('Model / motor', { required: true, max: 40 }),
@@ -32,8 +33,9 @@ export const formFields: Record<FormMode, Record<string, FormField>> = {
     plate: vehicleFields.plate, brand: vehicleFields.brand, model: vehicleFields.model, year: vehicleFields.year, vehicleFuel: vehicleFields.fuel, transmission: vehicleFields.transmission, color: vehicleFields.color, vin: vehicleFields.vin,
   },
   appointment: { customerId: f('Müşteri', { required: true }), vehicleId: f('Araç', { required: true }), serviceId: f('Hizmet', { required: true }), duration: f('Süre (dk)', { type: 'number', required: true }), date: f('Randevu tarihi', { required: true }), time: f('Randevu saati', { required: true }), resourceId: f('Servis alanı', { required: true }), note: f('Talep / şikâyet', { max: 500 }), source: f('Talep kanalı', { options: ['Telefon', 'Şube', 'Portal'] }), earlier: f('Erken randevu isteği', { type: 'boolean' }), earlierReason: f('Erken randevu gerekçesi', { max: 300 }) },
+  worklist: {workRows:f('Onarım ve son kontrol kayıtları',{required:true,type:'work'})},
   checklist: { checks:f('Kontrol sonuçları',{required:true,type:'checks'}) },
-  inspection: { item: f('Kontrol maddesi', { required: true, max: 120 }), result: f('Muayene sonucu', { required: true, options: ['Uygun', 'Takip edilmeli', 'Acil'] }), note: f('Bulgu açıklaması', { max: 600 }), actionNote: f('Kontrolde yapılan işlem', { max: 300 }), visible: f('Müşteriye açık', { type: 'boolean' }) },
+  inspection: { item: f('Kontrol maddesi', { required: true, max: 120 }), result: f('Muayene sonucu', { required: true, options: ['Uygun', 'Takip edilmeli', 'Acil'] }), note: f('Bulgu açıklaması', { max: 600 }), actionNote: f('Kontrolde yapılan işlem', { max: 300 }) },
   repair: { note: f('Yapılan onarım', { required: true, max: 300 }), parts: f('Kullanılan stok parçaları', { type: 'parts' }) },
   verify: { note: f('Yapılan son kontrol ve sonucu', { required: true, max: 300 }) },
   insurance: { kind: f('Dosya türü', { required: true, options: ['Kasko', 'Karşı taraf trafik sigortası'] }), status: f('Dosya durumu', { required: true, options: ['Dosya hazırlanıyor', 'Eksper bekleniyor', 'Onay bekleniyor', 'Onaylandı', 'Reddedildi', 'İptal edildi'] }), insurer: f('Sigorta şirketi', { required: true, max: 100 }), policyNo: f('Poliçe no', { max: 100 }), claimNo: f('Hasar dosya no', { max: 100 }), incidentDate: f('Hasar tarihi'), expert: f('Eksper', { max: 100 }), approvalReference: f('Şirket onay referansı', { max: 100 }), approvedAmount: f('Şirketin onayladığı tutar (₺)', { type: 'number' }), documents: f('Teslim alınan evraklar', { type: 'list', options: ['Ruhsat', 'Hasar / kaza tutanağı', 'Hasar fotoğrafları', 'Eksper raporu'] }), note: f('Dosya / muafiyet notu', { max: 600 }) },
@@ -44,7 +46,7 @@ export const formFields: Record<FormMode, Record<string, FormField>> = {
   stock: { code: f('Stok kodu', { required: true, max: 30 }), name: f('Stok adı', { required: true, max: 120 }), unit: f('Birim', { required: true }), minimum: f('Minimum seviye', { type: 'number' }), active: f('Etkin', { type: 'boolean' }) },
   movement: { kind: f('Hareket türü', { required: true, options: ['Giriş', 'Çıkış'] }), quantity: f('Miktar', { required: true, type: 'number' }), reason: f('Hareket gerekçesi', { required: true, max: 300 }), jobId: f('İlgili iş emri') },
 };
-export const formLabels: Record<FormMode, string> = { customer: 'Müşteri ve araç', vehicle: 'Araç kaydı', intake: 'Araç kabulü', appointment: 'Randevu', checklist: 'Kontrol listesi', inspection: 'Kontrol bulgusu', repair: 'Onarım', verify: 'Son kontrol', insurance: 'Sigorta / kasko', line: 'Teklif kalemi', payment: 'Tahsilat', delivery: 'Araç teslimi', note: 'İç not', stock: 'Stok kartı', movement: 'Stok hareketi' };
+export const formLabels: Record<FormMode, string> = { customer: 'Müşteri ve araç', vehicle: 'Araç kaydı', intake: 'Araç kabulü', appointment: 'Randevu', worklist: 'Toplu onarım ve son kontrol', checklist: 'Kontrol listesi', inspection: 'Kontrol bulgusu', repair: 'Onarım', verify: 'Son kontrol', insurance: 'Sigorta / kasko', line: 'Teklif kalemi', payment: 'Tahsilat', delivery: 'Araç teslimi', note: 'İç not', stock: 'Stok kartı', movement: 'Stok hareketi' };
 export const damageAreas = ['Ön tampon', 'Kaput', 'Ön cam', 'Tavan', 'Arka cam', 'Bagaj', 'Arka tampon', 'Sol ön çamurluk', 'Sol ön kapı', 'Sol arka kapı', 'Sol arka çamurluk', 'Sağ ön çamurluk', 'Sağ ön kapı', 'Sağ arka kapı', 'Sağ arka çamurluk'] as const;
 export const isBlank = (value: unknown) => value === undefined || value === null || value === '' || value === false || (Array.isArray(value) && !value.length);
 
@@ -85,6 +87,7 @@ export function formIssues(mode: FormMode, values: FormValues): { missing: FormI
 export function draftSummary(mode: FormMode, values: FormValues, state?: State) {
   return Object.entries(values).filter(([key, value]) => key in formFields[mode] && value != null && value !== '').map(([key, value]) => {
     let shown = typeof value === 'boolean' ? value ? 'Evet' : 'Hayır' : String(value);
+    if (key === 'workRows' && Array.isArray(value)) return {field:key,label:formFields[mode][key].label,value:(value as WorkRow[]).map(row=>`${state?.jobs.flatMap(j=>j.inspections).find(i=>i.id===row.inspectionId)?.item ?? 'Bulgu'}: ${row.repairNote ? 'Onarım: '+row.repairNote : ''}${row.verificationNote ? ' Son kontrol: '+row.verificationNote : ''}`).join(' · ')};
     if (key === 'checks' && Array.isArray(value)) return {field:key,label:formFields[mode][key].label,value:(value as ChecklistRow[]).map(row=>`${state?.jobs.flatMap(j=>j.inspections).find(i=>i.id===row.inspectionId)?.item ?? 'Kontrol'}: ${row.result} — ${row.note}`).join(' · ')};
     if (Array.isArray(value)) shown = key === 'damages' ? (value as Damage[]).map(d => `${d.area}: ${d.kind}${d.note ? ` (${d.note})` : ''}`).join(' · ') || 'Hasar yok' : key === 'parts' ? value.map(p => `${state?.repairStock?.find(s => s.id === p.itemId)?.name ?? state?.stockItems?.find(s => s.id === p.itemId)?.name ?? 'Parça'} × ${p.quantity}`).join(' · ') : value.join(' · ');
     if (state && key.endsWith('Id')) shown = state.customers.find(v => v.id === value)?.name ?? state.vehicles.find(v => v.id === value)?.plate ?? state.users.find(v => v.id === value)?.name ?? state.settings.services.find(v => v.id === value)?.name ?? state.settings.resources.find(v => v.id === value)?.name ?? state.catalog.find(v => v.id === value)?.name ?? state.jobs.find(v => v.id === value)?.no ?? shown;
