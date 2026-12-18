@@ -50,7 +50,7 @@ test('AI teknisyenin onay sorusuna gerçek iş kuralından cevap verir; dış mo
  process.env.DATABASE_URL='postgres://test:test@127.0.0.1:5432/test';const pool=db();t.after(()=>pool.end());const {s,job,tech}=offer(),rows=flattenState(s);
  t.mock.method(pool,'query',async(sql:string)=>{assert.ok(sql.startsWith('select jsonb_build_object'));return {rows:[{data:{...rows,control:{revision:1,seq_customer:1,seq_appointment:1,seq_job:1}}}]};});
  t.mock.method(globalThis,'fetch',async()=>{throw Error('Dış model çağrılmamalı');});
- const response=await assist(tech,{task:'guide',text:'Onayı kim vermeli? Teknisyen olarak nasıl ilerleteceğim?',pageContext:{path:'/is-emirleri/detay',id:job.id}});
+ const response=await assist(tech,{task:'guide',text:'Onayı kim vermeli? Teknisyen olarak nasıl ilerleteceğim? '+ 'İş akışını ayrıntılı anlat. '.repeat(30),pageContext:{path:'/is-emirleri/detay',id:job.id}});
  assert.ok('answer' in response);if('answer' in response){assert.match(response.answer,/Müşteri|müşteri/);assert.match(response.answer,/kaydedebilirsiniz/);assert.match(response.answer,/isteğe bağlı/);assert.equal(response.engine,'Servis iş kuralları');assert.ok('action' in response&&response.action?.href.endsWith('&tab=estimate'));}
 });
 

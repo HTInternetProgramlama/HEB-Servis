@@ -418,7 +418,7 @@ const GuideOut = z.object({
   label: z.string().describe('Yönlendirme düğmesi metni, en fazla 4 kelime; route null ise boş.'),
 });
 async function guide(actor: Actor, text: unknown, history?: unknown, aliases = false, pageContext?:unknown, previousRecord?:{vehicleId?:string;jobId?:string}) {
-  if (typeof text !== 'string' || text.trim().length < 2 || text.length > 300) return fail(400, 'Mesaj 2-12000 karakter olmalı.');
+  if (typeof text !== 'string' || text.trim().length < 2 || text.length > 12000) return fail(400, 'Mesaj 2-12000 karakter olmalı.');
   const { state } = await readState();
   const scoped = visibleState(state, actor);
   const page=guideRecordContext(scoped,actor,text,pageContext,previousRecord);
