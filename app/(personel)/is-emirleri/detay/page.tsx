@@ -337,6 +337,7 @@ function EstimatePanel({ job }: { job: Job }) {
   const latest = latestEstimate(job);
   const e = job.estimates.find(x => x.version === version) ?? latest;
   const writable = can(actor, 'estimate.write');
+  const canRecordDecision=can(actor,'estimate.decide')&&(actor.role!=='technician'||job.technicianId===actor.userId)&&!['Teslim edildi','İptal'].includes(job.status);
   const canStart = writable && !['Teslime hazır', 'Teslim edildi', 'İptal'].includes(job.status) && (!latest || latest.status !== 'Taslak');
 
   if (!e) return <Card><Empty icon="receipt" title="Henüz teklif hazırlanmadı">{writable ? 'Hizmet türüne göre önerilen kalemlerle taslak oluşturulur.' : 'Teklifi servis danışmanı hazırlar.'}</Empty>{canStart && <div className="center"><Button variant="primary" icon="plus" onClick={() => run((s, a) => createEstimateDraft(s, a, job.id), 'Teklif taslağı oluşturuldu', job.no)}>Teklif taslağı oluştur</Button></div>}</Card>;
@@ -378,15 +379,16 @@ function EstimatePanel({ job }: { job: Job }) {
         </dl>
       </div>
     </Card>
-    {e.decision && <div className={'banner ' + (e.decision.result === 'Onaylandı' ? 'ok' : 'bad')}><Icon name={e.decision.result === 'Onaylandı' ? 'check' : 'x'} size={15} /><div><strong>{e.decision.result}</strong> · {e.decision.channel} · {e.decision.by} · {fmtDateTime(e.decision.at)}{e.decision.note && <p>{e.decision.note}</p>}</div></div>}
+    {e.decision && <div className={'banner ' + (e.decision.result === 'Onaylandı' ? 'ok' : 'bad')}><Icon name={e.decision.result === 'Onaylandı' ? 'check' : 'x'} size={15} /><div><strong>{e.decision.result}</strong> · {e.decision.channel==='Şube'?'Sözlü / yüz yüze':e.decision.channel} · Kaydeden: {e.decision.by} · {fmtDateTime(e.decision.at)}{e.decision.note && <p>{e.decision.note}</p>}</div></div>}
     {editable && <div className="action-bar"><span className="muted small">Gönderildikten sonra bu sürüm değiştirilemez. Yeni veya değişen kapsam için müşterinin yeni teklif sürümüne karar vermesi gerekir.</span>
-      <Button variant="primary" icon="mail" onClick={() => run((s, a) => sendEstimate(s, a, job.id), `Teklif v${e.version} müşteri onayına gönderildi`, job.no).then(err => { if (!err) setShare(true) })}>Müşteri onayına gönder</Button></div>}
-    {writable && e.status === 'Gönderildi' && e.id === latest?.id && <div className="action-bar"><span className="muted small">Müşteri portaldan karar verebilir. Telefon veya şubede alınan kararı buradan kaydedin.</span>
-      <div className="btn-row"><Button icon="mail" onClick={() => setShare(true)}>Müşteriye ilet</Button><Button onClick={() => setDecide('Reddedildi')}>Müşterinin reddini kaydet</Button><Button variant="primary" icon="check" onClick={() => setDecide('Onaylandı')}>Müşterinin onayını kaydet</Button></div></div>}
+      <Button variant="primary" icon="check" onClick={() => run((s, a) => sendEstimate(s, a, job.id), `Teklif v${e.version} müşteri kararına açıldı`, job.no)}>Teklifi onaya aç</Button></div>}
+    {editable&&<p className="small muted">Telefon veya yüz yüze sunulan teklif için de onaya açın. Müşteri portalı zorunlu değildir; alınan karar aşağıdan kaydedilebilir.</p>}
+    {canRecordDecision && e.status === 'Gönderildi' && e.id === latest?.id && <div className="action-bar"><span className="muted small">Müşteri portalı zorunlu değil. Müşteriden telefonla veya sözlü aldığınız kararı, görüşme açıklamasıyla kaydedin.</span>
+      <div className="btn-row">{writable&&<Button icon="mail" onClick={() => setShare(true)}>Portal bağlantısını paylaş</Button>}<Button onClick={() => setDecide('Reddedildi')}>Müşterinin reddini kaydet</Button><Button variant="primary" icon="check" onClick={() => setDecide('Onaylandı')}>Müşterinin onayını kaydet</Button></div></div>}
     {lineModal && <LineForm open job={job} line={e.lines.find(l => l.id === lineModal.lineId)} onClose={() => setLineModal(null)} />}
     {decide && <DecisionModal job={job} estimate={e} result={decide} onClose={() => setDecide(null)} />}
     {share && latest && <Modal open title={`Teklif v${latest.version} müşteriye iletilsin`} sub={`Portal bağlantısı ile onaylanabilir · ${customer.preference} tercih ediyor`} onClose={() => setShare(false)} width={760}>
-      <div className="sent-banner"><span className="sent-plane"><Icon name="mail" size={18} /></span><div><strong>Teklif portala gönderildi</strong><small>Müşteri bildirimi otomatik gitmez; aşağıdan istediğiniz kanalla iletin.</small></div></div>
+      <div className="sent-banner"><span className="sent-plane"><Icon name="mail" size={18} /></span><div><strong>Teklif müşteri kararına hazır</strong><small>Portal bağlantısını paylaşmak isteğe bağlıdır. Telefon veya sözlü alınan karar Teklif bölümünden kaydedilebilir.</small></div></div>
       <ShareSheet name={customer.name} phone={customer.phone} email={customer.email || undefined} subject={`${job.no} servis teklifi`} text={estimateMessage(state, job, latest, location.origin)} />
     </Modal>}
   </div>;
@@ -399,7 +401,7 @@ function DecisionModal({ job, estimate, result, onClose }: { job: Job; estimate:
     <form className="form" onSubmit={e => { e.preventDefault(); const f = new FormData(e.currentTarget); submit(() => run((s, a) => decideEstimate(s, a, job.id, estimate.id, result, String(f.get('channel')) as Channel, String(f.get('note'))), `Teklif v${estimate.version}: ${result} (${f.get('channel')})`, job.no), onClose) }}>
       <FormError error={error} />
       <p className="small muted">Müşteriden aldığınız kararı, görüşme kanalı ve açıklamasıyla kaydedin. Müşteri onayı kaydedilince iş emri otomatik İşlemde aşamasına geçer.</p>
-      <Field label="Kanal"><select name="channel"><option>Telefon</option><option>Şube</option></select></Field>
+      <Field label="Müşteri kararı nasıl alındı?"><select name="channel"><option value="Telefon">Telefon</option><option value="Şube">Sözlü / yüz yüze</option></select></Field>
       <Field label="Görüşme açıklaması" hint="Kiminle, ne zaman görüşüldü; hangi kalemler konuşuldu"><textarea name="note" rows={3} required minLength={5} maxLength={400} /></Field>
       <div className="form-actions"><Button onClick={onClose}>Vazgeç</Button><button className={'btn ' + (result === 'Onaylandı' ? 'primary' : 'danger')} disabled={busy}>{result === 'Onaylandı' ? 'Onayı kaydet' : 'Reddi kaydet'}</button></div>
     </form>

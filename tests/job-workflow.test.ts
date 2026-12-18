@@ -12,11 +12,11 @@ function offer(){let s=seed();const job=s.jobs[0];job.status='İnceleniyor';job.
  s=createEstimateDraft(s,admin,job.id);s=sendEstimate(s,admin,job.id);const j=s.jobs.find(j=>j.id===job.id)!;
  return {s,job:j,tech:{userId:j.technicianId,role:'technician' as const,name:'Teknisyen'},customer:{userId:'customer',role:'customer' as const,name:'Müşteri',customerId:j.customerId}};
 }
-test('Onay bekliyor müşteri kararını bekler; teknisyen onay veremez veya aşamayı atlayamaz',()=>{
+test('Onay bekliyor müşteri kararını bekler; atanan teknisyen aldığı kararı kaydedebilir',()=>{
  const {s,job,tech}=offer(),guide=jobWorkflow(job,tech);
- assert.equal(job.status,'Onay bekliyor');assert.match(guide.owner,/Müşteri/);assert.match(guide.yourStep,/bu onayı veremezsiniz/);assert.equal(guide.permissions.mayRecordCustomerDecision,false);
+ assert.equal(job.status,'Onay bekliyor');assert.match(guide.owner,/Müşteri/);assert.match(guide.yourStep,/kaydedebilirsiniz/);assert.equal(guide.permissions.mayRecordCustomerDecision,true);
  assert.ok(!allowedMoves(job,tech).includes('İşlemde'));
- assert.throws(()=>decideEstimate(s,tech,job.id,job.estimates.at(-1)!.id,'Onaylandı','Telefon','Müşteri kabul etti'),RuleError);
+ const next=decideEstimate(s,tech,job.id,job.estimates.at(-1)!.id,'Onaylandı','Telefon','Müşteri kabul etti');assert.equal(next.jobs.find(j=>j.id===job.id)!.status,'İşlemde');
 });
 test('müşteri portal onayı iş emrini otomatik İşlemde yapar; teknisyen son kontrole ilerleyebilir',()=>{
  const {s,job,tech,customer}=offer();const next=decideEstimate(s,customer,job.id,job.estimates.at(-1)!.id,'Onaylandı','Portal','');const current=next.jobs.find(j=>j.id===job.id)!;
@@ -51,5 +51,5 @@ test('AI teknisyenin onay sorusuna gerçek iş kuralından cevap verir; dış mo
  t.mock.method(pool,'query',async(sql:string)=>{assert.ok(sql.startsWith('select jsonb_build_object'));return {rows:[{data:{...rows,control:{revision:1,seq_customer:1,seq_appointment:1,seq_job:1}}}]};});
  t.mock.method(globalThis,'fetch',async()=>{throw Error('Dış model çağrılmamalı');});
  const response=await assist(tech,{task:'guide',text:'Onayı kim vermeli? Teknisyen olarak nasıl ilerleteceğim?',pageContext:{path:'/is-emirleri/detay',id:job.id}});
- assert.ok('answer' in response);if('answer' in response){assert.match(response.answer,/Müşteri|müşteri/);assert.match(response.answer,/bu onayı veremezsiniz/);assert.equal(response.engine,'Servis iş kuralları');assert.ok('action' in response&&response.action?.href.endsWith('&tab=estimate'));}
+ assert.ok('answer' in response);if('answer' in response){assert.match(response.answer,/Müşteri|müşteri/);assert.match(response.answer,/kaydedebilirsiniz/);assert.match(response.answer,/isteğe bağlı/);assert.equal(response.engine,'Servis iş kuralları');assert.ok('action' in response&&response.action?.href.endsWith('&tab=estimate'));}
 });

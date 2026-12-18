@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { amountDue, balance, can, insuranceBalances, stockBalance } from '../rules';
+import { amountDue, balance, can, estimateTotals, insuranceBalances, stockBalance } from '../rules';
 import { fold, normalizePlate, today } from '../format';
 import { deliveryInfo } from '../delivery';
 import { maskPersonal } from '../privacy';
@@ -124,12 +124,14 @@ export function workshopKnowledge(source: State, actor: Actor, raw: string, cont
     urgentJobs: active.filter(job => job.technicianId === user.id && job.priority === 'Acil').length,
   })).sort((a, b) => a.openJobs - b.openJobs || a.urgentJobs - b.urgentJobs || a.name.localeCompare(b.name, 'tr'));
   const financial = (can(actor, 'payment.read') || actor.role === 'customer') && ['workshop','record','insurance','line','payment','delivery','note'].includes(section);
+  const quoteRelevant=section==='record'&&/teklif|onay|fiyat|ucret|kalem|kapsam/.test(q);
+  const estimateView=(e:State['jobs'][number]['estimates'][number])=>({...e,lines:e.lines.map(line=>({...line,qty:line.qty/100,unitPrice:line.unitPrice/100})),total:estimateTotals(e).total/100});
   const jobView = (job: State['jobs'][number]) => ({ id: job.id, no: job.no, vehicleId: job.vehicleId, customerId: job.customerId,
     ...(job.id===context.jobId?{workflow:jobWorkflow(job,actor)}:{}),
     vehicle: s.vehicles.find(v => v.id === job.vehicleId)?.plate, status: job.status, service: s.settings.services.find(service => service.id === job.serviceId)?.name,
     technician: s.users.find(user => user.id === job.technicianId)?.name, promisedAt: job.promisedAt, delivery: deliveryInfo(job).label, priority: job.priority ?? 'Normal',
     complaint: job.intake.complaint.slice(0, 240), checks: job.inspections.slice(0, 6).map(i => ({ item: i.item, result: i.result, source: i.source, repair: i.repair?.note.slice(0, 200), verification: i.repair?.verification?.note.slice(0, 200) })),
-    ...(job.vehicleId===selectedVehicle?{intake:job.intake,history:job.history,checks:job.inspections.map(i=>({id:i.id,item:i.item,result:i.result,note:i.note,source:i.source,actionNote:i.actionNote,hasPhoto:!!i.photoPath,repair:i.repair})),...(financial?{estimates:job.estimates,payments:job.payments,insurance:job.insurance}: {})}:{}),
+    ...(job.vehicleId===selectedVehicle?{intake:job.intake,history:job.history,checks:job.inspections.map(i=>({id:i.id,item:i.item,result:i.result,note:i.note,source:i.source,actionNote:i.actionNote,hasPhoto:!!i.photoPath,repair:i.repair})),...(financial?{estimates:job.estimates.map(estimateView),payments:job.payments.map(p=>({...p,amount:p.amount/100})),insurance:job.insurance}: {}),...(!financial&&quoteRelevant&&can(actor,'estimate.decide')?{offers:job.estimates.filter(e=>e.status!=='Taslak').map(estimateView)}:{})}:{}),
     ...(financial ? { total: amountDue(job) / 100, balance: balance(job) / 100, insurance: job.insurance && { kind: job.insurance.kind, insurer: job.insurance.insurer, status: job.insurance.status, customerRemaining: insuranceBalances(job).customerRemaining / 100, insurerRemaining: insuranceBalances(job).insuranceRemaining / 100 } } : {}),
   });
   const target = s.jobs.find(job => job.id === context.jobId);

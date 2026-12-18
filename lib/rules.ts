@@ -28,7 +28,7 @@ const matrix: Record<Permission, Role[]> = {
   'job.status': ['admin', 'advisor', 'technician'],
   'inspection.write': ['admin', 'advisor', 'technician'],
   'estimate.write': ['admin', 'advisor'],
-  'estimate.decide': ['admin', 'advisor', 'customer'],
+  'estimate.decide': ['admin', 'advisor', 'technician', 'customer'],
   'payment.write': ['admin', 'advisor'],
   'payment.read': ['admin', 'advisor'],
   'note.read': ['admin', 'advisor'],
@@ -521,19 +521,23 @@ export function sendEstimate(state: State, actor: Actor, jobId: string, clock = 
     ...j,
     estimates: j.estimates.map(e => e.id === draft.id ? { ...e, status: 'Gönderildi', sentAt: at } : e.status === 'Gönderildi' ? { ...e, status: 'Geçersiz' } : e),
     status: 'Onay bekliyor',
-    history: j.status === 'Onay bekliyor' ? j.history : [...j.history, { status: 'Onay bekliyor', at, by: actor.name, note: `Teklif v${draft.version} müşteriye gönderildi` }],
+    history: j.status === 'Onay bekliyor' ? j.history : [...j.history, { status: 'Onay bekliyor', at, by: actor.name, note: `Teklif v${draft.version} müşteri kararına açıldı` }],
   }));
 }
 export function decideEstimate(state: State, actor: Actor, jobId: string, estimateId: string, result: 'Onaylandı' | 'Reddedildi', channel: Channel, note: string, clock = new Date()): State {
   need(actor, 'estimate.decide');
   const job = findJob(state, jobId);
   ensure(ownsJob(actor, job), 'Bu teklif size ait değil.');
+  ensure(assigned(actor, job), 'Yalnız size atanan iş emrinde müşterinin kararını kaydedebilirsiniz.');
   ensure(job.status !== 'İptal' && job.status !== 'Teslim edildi', 'İptal edilmiş veya teslim edilmiş işte teklif kararı verilemez.');
   const latest = latestEstimate(job);
   ensure(latest && latest.id === estimateId, 'Bu teklif sürümü artık geçerli değil. Güncel sürümü inceleyin.');
   ensure(latest.status === 'Gönderildi', 'Bu teklif için karar zaten kaydedilmiş veya teklif henüz gönderilmemiş.');
   if (actor.role === 'customer') channel = 'Portal';
-  else ensure(channel !== 'Portal' && note.trim().length >= 5, 'Telefon / şube onayında görüşme açıklaması (en az 5 karakter) zorunlu.');
+  else {
+    ensure(channel !== 'Portal', 'Personel müşteri kararını Telefon veya Sözlü / yüz yüze kanalıyla kaydetmeli.');
+    ensure(note.trim().length >= 5, 'Telefon / sözlü müşteri kararında görüşme açıklaması (en az 5 karakter) zorunlu.');
+  }
   const at = nowIso(clock);
   if (result === 'Onaylandı') {
     const total = estimateTotals(latest).total;
@@ -543,7 +547,7 @@ export function decideEstimate(state: State, actor: Actor, jobId: string, estima
   return patchJob(state, jobId, j => ({
     ...j,
     estimates: j.estimates.map(e => e.id === estimateId ? { ...e, status: result, decision: { result, channel, note: note.trim(), by: actor.name, at } } : e),
-    ...(result === 'Onaylandı' ? { status: 'İşlemde' as JobStatus, history: [...j.history, { status: 'İşlemde' as JobStatus, at, by: actor.name, note: `Teklif v${latest.version} onaylandı (${channel})` }] } : {}),
+    ...(result === 'Onaylandı' ? { status: 'İşlemde' as JobStatus, history: [...j.history, { status: 'İşlemde' as JobStatus, at, by: actor.name, note: `Teklif v${latest.version} onaylandı (${channel === 'Şube' ? 'Sözlü / yüz yüze' : channel})` }] } : {history:[...j.history,{status:j.status,at,by:actor.name,note:`Teklif v${latest.version} müşteri tarafından reddedildi (${channel === 'Şube' ? 'Sözlü / yüz yüze' : channel})`}]}),
   }));
 }
 
