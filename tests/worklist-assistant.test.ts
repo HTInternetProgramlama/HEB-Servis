@@ -42,3 +42,21 @@ test('doğrulanmış eski gizli bayraklı bulgular ve onarımlar rapora girer; �
  const customer:Actor={userId:'customer',name:'Müşteri',role:'customer',customerId:job.customerId};const view=portalView(s,customer),shown=view.jobs.find(j=>j.id===job.id)!;
  assert.equal(shown.inspections.length,4);assert.ok(shown.inspections.every(i=>i.customerVisible));assert.ok(shown.inspections.find(i=>i.id==='i0')?.repair);assert.equal('notes' in view,false);
 });
+
+test('son kontrolleri sorunsuz ifadesi eksik model yanıtında da tüm onarımlara eklenir',async()=>{
+ const {s,job,context}=scenario();for(const i of job.inspections.slice(0,3))i.repair={note:'Onarım tamamlandı',by:'Test',at:new Date().toISOString()};
+ for(const text of ['Hepsinin son kontrolleri sorunsuz','Son kontrolleri ekle','Sonkontrollerini kaydet','Hepsini kontrol ettim, sorun yok']){
+ const out=await completeForm(s,admin,{mode:'worklist',context,text},model([]));const rows=out.values.workRows as WorkRow[];assert.equal(rows.length,3,text);assert.ok(rows.every(r=>r.verificationNote&&!r.repairNote),text);
+ const next=rows.reduce((next,r)=>recordInspectionRepair(next,admin,job.id,r.inspectionId,'verify',r.verificationNote!),s);assert.ok(next.jobs[0].inspections.slice(0,3).every(i=>i.repair?.verification));
+ }
+});
+test('ikinci mesajda son kontroller eklenirken kaydedilmemiş onarım taslağı ve tüm satırlar korunur',async()=>{
+ const {s,context}=scenario(),workRows=[row('i0','Hidrolik yenilendi.',null),row('i1','Balatalar değiştirildi.',null),row('i2','Lastik işlemi tamamlandı.',null)];
+ const out=await completeForm(s,admin,{mode:'worklist',context,current:{workRows},history:[{role:'user',text:'Hepsinin onarımı tamamlandı'}],text:'Son kontrolleri de ekle'},model([row('i0',null,'Son kontrolde sorun görülmedi.')]));
+ const rows=out.values.workRows as WorkRow[];assert.equal(rows.length,3);assert.ok(rows.every(r=>r.repairNote&&r.verificationNote));assert.equal(rows.find(r=>r.inspectionId==='i0')!.repairNote,'Hidrolik yenilendi.');
+});
+test('istisna ve son kontrolü ekleme talimatı otomatik tamamlama ile bozulmaz',async()=>{
+ const {s,job,context}=scenario();for(const i of job.inspections.slice(0,3))i.repair={note:'Onarım tamamlandı',by:'Test',at:new Date().toISOString()};
+ const out=await completeForm(s,admin,{mode:'worklist',context,text:'Lastikler hariç hepsinin son kontrolleri sorunsuz'},model([row('i0',null),row('i1',null)]));assert.deepEqual((out.values.workRows as WorkRow[]).map(r=>r.inspectionId),['i0','i1']);
+ const no=await completeForm(s,admin,{mode:'worklist',context,text:'Son kontrolleri ekleme'},model([row('i0',null)]));assert.deepEqual(no.values.workRows,[]);
+});
