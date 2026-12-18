@@ -4,6 +4,7 @@ import { completeForm, parseLocalForm, type FormModel } from '../lib/server/form
 import { knowledgeVault, workshopKnowledge } from '../lib/server/workshop-knowledge';
 import { visibleState } from '../lib/server/service';
 import { formFields, formIssues, type FormMode, type FormValues } from '../lib/form-assistant';
+import {addInspection,completeInspection} from '../lib/rules';
 import { seed } from '../lib/seed';
 import type { Actor } from '../lib/types';
 const admin: Actor = { userId: 'u-admin', name: 'Hasan Emre', role: 'admin' };
@@ -165,4 +166,29 @@ test('ikinci mesaj yeni bilgiyi tamamlar; önceki kullanıcı bilgileri korunur'
   assert.equal(out.values.name, 'Ali Testçi');
   assert.equal(out.values.model, 'Golf 1.4 TSI');
   assert.equal(out.values.km, 90000);
+});
+
+test('kontrol listesi kullanıcı normal sonucu doğruladığında taslak hazırlar; kayıtları değiştirmez',async()=>{
+ const s=seed(),job=s.jobs[0],before=JSON.stringify(s);
+ const out=await completeForm(s,admin,{mode:'checklist',context:{jobId:job.id},text:'Tüm her şey tamamlandı. Her şey normale döndürüldü. Uygun cümlelerle yaz.'},async()=>{throw Error('Bu taslak için model gerekmez');});
+ assert.equal(out.values.result,'Uygun');assert.match(String(out.values.note),/Kontrol tamamlandı/);assert.equal(out.missing.length,0);assert.equal(JSON.stringify(s),before);
+ for(const text of ['Kontrol listesindeki her şeyi doldur','Kontroller yapılmadı, normal yaz','Hepsi normal mi?','Hepsi normal ama fren arızası var']){
+ const blank=await completeForm(s,admin,{mode:'checklist',context:{jobId:job.id},text},offline);assert.equal(blank.values.result,undefined,text);assert.ok(blank.missing.length);}
+ const tech={userId:'unassigned',name:'Diğer',role:'technician' as const};await assert.rejects(()=>completeForm(s,tech,{mode:'checklist',context:{jobId:job.id},text:'Hepsi normal'},offline));
+});
+test('seçili kontrol maddesi ve normal sonucu boş model yanıtında da korunur',async()=>{
+ const s=seed(),job=s.jobs[0],check=job.inspections[0];assert.ok(check);
+ const out=await completeForm(s,admin,{mode:'inspection',context:{jobId:job.id,inspectionId:check.id},text:'Her şey normale döndürüldü, kontrol tamamlandı.'},offline);
+ assert.equal(out.values.item,check.item);assert.equal(out.values.result,'Uygun');assert.ok(out.values.note);
+ const bulk=await completeForm(s,admin,{mode:'inspection',context:{jobId:job.id},text:'Kontrol listesindeki her şeyi doldur'},offline);assert.equal(bulk.values.item,undefined);assert.match(bulk.warnings.join(' '),/birlikte doldur/);
+});
+
+test('toplu kontrol kaydı mevcut bulguyu korur ve onarım oluşturmaz',()=>{
+ let s=seed();const job=s.jobs.find(j=>!['Teslim edildi','İptal'].includes(j.status))!;const before=JSON.stringify(job.inspections);
+ for(const item of ['Motor yağı kontrolü','Lastik kontrolü'])s=addInspection(s,admin,job.id,{item,result:'Uygun',note:'',customerVisible:false,source:'Ön değerlendirme'});
+ const pending=s.jobs.find(j=>j.id===job.id)!.inspections.filter(i=>i.source==='Ön değerlendirme');
+ const next=pending.reduce((next,i)=>completeInspection(next,admin,job.id,i.id,'Uygun','Kontrol tamamlandı. Uygunsuzluk gözlenmedi.',''),s);
+ const updated=next.jobs.find(j=>j.id===job.id)!;assert.equal(JSON.stringify(updated.inspections.slice(0,job.inspections.length)),before);
+ for(const row of pending){const recorded=updated.inspections.find(i=>i.id===row.id)!;assert.equal(recorded.result,'Uygun');assert.equal(recorded.source,'Teknisyen');assert.equal(recorded.repair,undefined);}
+ assert.equal(updated.status,job.status);
 });

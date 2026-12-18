@@ -1,6 +1,6 @@
 import type { Damage, State } from './types';
 
-export const formModes = ['customer', 'vehicle', 'intake', 'appointment', 'inspection', 'repair', 'verify', 'insurance', 'line', 'payment', 'delivery', 'note', 'stock', 'movement'] as const;
+export const formModes = ['customer', 'vehicle', 'intake', 'appointment', 'checklist', 'inspection', 'repair', 'verify', 'insurance', 'line', 'payment', 'delivery', 'note', 'stock', 'movement'] as const;
 export type FormMode = typeof formModes[number];
 export type FormValues = Record<string, unknown>;
 export interface FormContext { jobId?: string; inspectionId?: string; customerId?: string; vehicleId?: string; appointmentId?: string; itemId?: string; editing?: boolean }
@@ -31,6 +31,7 @@ export const formFields: Record<FormMode, Record<string, FormField>> = {
     plate: vehicleFields.plate, brand: vehicleFields.brand, model: vehicleFields.model, year: vehicleFields.year, vehicleFuel: vehicleFields.fuel, transmission: vehicleFields.transmission, color: vehicleFields.color, vin: vehicleFields.vin,
   },
   appointment: { customerId: f('Müşteri', { required: true }), vehicleId: f('Araç', { required: true }), serviceId: f('Hizmet', { required: true }), duration: f('Süre (dk)', { type: 'number', required: true }), date: f('Randevu tarihi', { required: true }), time: f('Randevu saati', { required: true }), resourceId: f('Servis alanı', { required: true }), note: f('Talep / şikâyet', { max: 500 }), source: f('Talep kanalı', { options: ['Telefon', 'Şube', 'Portal'] }), earlier: f('Erken randevu isteği', { type: 'boolean' }), earlierReason: f('Erken randevu gerekçesi', { max: 300 }) },
+  checklist: { result: f('Seçilen kontrollerin ortak sonucu', {required:true,options:['Uygun','Takip edilmeli','Acil']}), note:f('Ortak kontrol gözlemi',{required:true,max:600}) },
   inspection: { item: f('Kontrol maddesi', { required: true, max: 120 }), result: f('Muayene sonucu', { required: true, options: ['Uygun', 'Takip edilmeli', 'Acil'] }), note: f('Bulgu açıklaması', { max: 600 }), actionNote: f('Kontrolde yapılan işlem', { max: 300 }), visible: f('Müşteriye açık', { type: 'boolean' }) },
   repair: { note: f('Yapılan onarım', { required: true, max: 300 }), parts: f('Kullanılan stok parçaları', { type: 'parts' }) },
   verify: { note: f('Yapılan son kontrol ve sonucu', { required: true, max: 300 }) },
@@ -42,7 +43,7 @@ export const formFields: Record<FormMode, Record<string, FormField>> = {
   stock: { code: f('Stok kodu', { required: true, max: 30 }), name: f('Stok adı', { required: true, max: 120 }), unit: f('Birim', { required: true }), minimum: f('Minimum seviye', { type: 'number' }), active: f('Etkin', { type: 'boolean' }) },
   movement: { kind: f('Hareket türü', { required: true, options: ['Giriş', 'Çıkış'] }), quantity: f('Miktar', { required: true, type: 'number' }), reason: f('Hareket gerekçesi', { required: true, max: 300 }), jobId: f('İlgili iş emri') },
 };
-export const formLabels: Record<FormMode, string> = { customer: 'Müşteri ve araç', vehicle: 'Araç kaydı', intake: 'Araç kabulü', appointment: 'Randevu', inspection: 'Kontrol bulgusu', repair: 'Onarım', verify: 'Son kontrol', insurance: 'Sigorta / kasko', line: 'Teklif kalemi', payment: 'Tahsilat', delivery: 'Araç teslimi', note: 'İç not', stock: 'Stok kartı', movement: 'Stok hareketi' };
+export const formLabels: Record<FormMode, string> = { customer: 'Müşteri ve araç', vehicle: 'Araç kaydı', intake: 'Araç kabulü', appointment: 'Randevu', checklist: 'Kontrol listesi', inspection: 'Kontrol bulgusu', repair: 'Onarım', verify: 'Son kontrol', insurance: 'Sigorta / kasko', line: 'Teklif kalemi', payment: 'Tahsilat', delivery: 'Araç teslimi', note: 'İç not', stock: 'Stok kartı', movement: 'Stok hareketi' };
 export const damageAreas = ['Ön tampon', 'Kaput', 'Ön cam', 'Tavan', 'Arka cam', 'Bagaj', 'Arka tampon', 'Sol ön çamurluk', 'Sol ön kapı', 'Sol arka kapı', 'Sol arka çamurluk', 'Sağ ön çamurluk', 'Sağ ön kapı', 'Sağ arka kapı', 'Sağ arka çamurluk'] as const;
 export const isBlank = (value: unknown) => value === undefined || value === null || value === '' || value === false || (Array.isArray(value) && !value.length);
 

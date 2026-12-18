@@ -20,6 +20,7 @@ import { ShareSheet } from '@/components/share-sheet';
 import { DeliveryPlan, DueBadge, PriorityBadge } from '@/components/delivery';
 import { estimateMessage } from '@/lib/share';
 import { DamageMap, DeliveryForm, EvaluationForm, FuelGauge, LineForm } from '@/components/forms';
+import {ChecklistAssistant} from '@/components/checklist-assistant';
 import { FormAssistant } from '@/components/form-assistant';
 import {
   addInspection, completeInspection, allowedMoves, amountDue, amountPaid, approvedEstimate, balance, can, createEstimateDraft, decideEstimate, estimateTotals,
@@ -250,6 +251,7 @@ function Inspections({ job, onOpenRepair }: { job: Job; onOpenRepair: (inspectio
       </table></div> : <Empty icon="clipboard" title="Henüz kontrol maddesi eklenmedi" />}
     </Card>
 
+    {writable && <ChecklistAssistant job={job}/>}
     {writable && recording && <InspectionResultForm key={recording.id} job={job} inspection={recording} onClose={() => setRecordingId(null)} />}
 
     {writable && <Card title="Tamamlanan kontrolü ekle">

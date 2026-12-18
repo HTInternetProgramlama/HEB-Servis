@@ -19,3 +19,5 @@ Ek teklif reddedildiğinde önceki onaylı kapsam varsa o kapsamla devam edilebi
 Servis formu bağlantısında “fotoğraflı” iddiası kullanılmaz. Fotoğraf bölümü yalnız müşteriye açık görsel varsa görünür. Bekleyen veya müşteriye kapalı bulgu görselleri formda yer almaz. Personel için bu durum yalnız ekran üzerinde açıklanır; boş fotoğraf bölümü PDF'ye yazılmaz.
 
 Teknisyenin teklif sorularında karar verebildiği yayınlanmış teklifin kalemleri ve toplamı okunabilir; tahsilatlar ve özel mali notlar açılmaz. AI bağlamında miktar normal birim, fiyatlar TL olarak normalize edilir. Onay ve ret kararında kaydeden kişi, kanal, zaman ve açıklama saklanır; ret kararı da durum geçmişine eklenir.
+
+Kontrol listesinde toplu yardım yalnız bekleyen maddeler için ortak sonuç taslağı hazırlar. Kullanıcı muayenenin yapıldığını ve normal sonucunu belirtir, taslağı forma aktarır, maddeleri seçer ve ayrıca kaydeder. Önceden kaydedilen bulgular korunur; onarım, ölçüm ve son kontrol kayıtları kendiliğinden oluşturulmaz. Farklı sonuçlar ilgili maddenin Sonuç kaydet formunda girilir.
