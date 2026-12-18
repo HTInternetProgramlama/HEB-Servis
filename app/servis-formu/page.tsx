@@ -1,4 +1,5 @@
 'use client';
+import {RepairParts} from '@/components/repair-parts';
 import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { useStore } from '@/components/store';
@@ -76,6 +77,7 @@ function ServiceForm() {
       {job.inspections.some(inspectionShared) && <section><h2>Kontrol sonuçları</h2><table className="sheet-table"><thead><tr><th>Kontrol</th><th>Sonuç</th><th>Açıklama</th></tr></thead>
         <tbody>{job.inspections.filter(inspectionShared).map(i => <tr key={i.id}><td>{i.item}</td><td>{i.result}</td><td>{i.note}{i.actionNote && <p>Kontrol sırasında yapılan işlem: {i.actionNote}</p>}
           {i.repair && <div><strong>Onarıldı:</strong> {i.repair.note}</div>}
+          <RepairParts parts={i.repair?.parts}/>
           {i.repair?.verification && <div><strong>Son kontrolde doğrulandı:</strong> {i.repair.verification.note}</div>}
         </td></tr>)}</tbody></table></section>}
       {e && t && <section><h2>Yapılan işlemler ve ücretler <small>(teklif v{e.version} · {e.status}{e.decision ? ` · ${e.decision.channel} ${fmtDate(e.decision.at)}` : ''})</small></h2>

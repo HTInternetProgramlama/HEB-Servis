@@ -1,4 +1,5 @@
 'use client';
+import {RepairParts} from '@/components/repair-parts';
 import { CustomerThanks } from '@/components/motivation';
 import { detailHref } from '@/lib/routes';
 import { MediaGallery } from '@/components/media-gallery';
@@ -82,8 +83,9 @@ function PortalJob() {
       <Card title="Kontrol sonuçları" sub="Teknisyenin sizinle paylaştığı bulgular" flush>
         {job.inspections.length ? <ul className="finding-list">{job.inspections.map(i => <li key={i.id}><Status value={i.result} /><div><strong>{i.item}</strong>{i.note && <p>{i.note}</p>}{i.actionNote && <p>Kontrol sırasında yapılan işlem: {i.actionNote}</p>}
           {i.repair && <p><strong>Onarıldı:</strong> {i.repair.note}</p>}
+          <RepairParts parts={i.repair?.parts}/>
           {i.repair?.verification && <p><strong>Son kontrolde doğrulandı:</strong> {i.repair.verification.note}</p>}
-        </div></li>)}</ul> : <Empty icon="clipboard" title="Henüz paylaşılan bulgu yok" />}
+        </div></li>)}</ul> : <Empty icon="clipboard" title="Henüz kaydedilmiş kontrol sonucu yok" />}
       </Card>
       <Card title="Ödeme özeti">
         <dl className="sum">
