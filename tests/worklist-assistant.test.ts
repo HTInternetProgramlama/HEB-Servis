@@ -5,6 +5,7 @@ import {completeForm,type FormModel} from '../lib/server/form-completion';
 import {recordInspectionRepair,recordInspectionRepairWithParts,portalView} from '../lib/rules';
 import type {Actor,Inspection} from '../lib/types';
 import type {WorkRow} from '../lib/form-assistant';
+import {collect,replay,recordInspectionRepair as captureVerification} from '../lib/commands';
 const admin:Actor={userId:'u-admin',name:'Yönetici',role:'admin'};
 const offline:FormModel=async()=>({ok:false,notice:'Test modeli kapalı'});
 function scenario(){const s=seed(),job=s.jobs[0];job.status='İşlemde';job.inspections=['Fren hidroliği','Ön balatalar','Lastikler','Motor yağı','Akü'].map((item,n):Inspection=>({id:`i${n}`,item,result:n<3?'Takip edilmeli':'Uygun',note:'Teknisyen muayenesi',source:n===4?'Ön değerlendirme':'Teknisyen',by:'Test',at:new Date().toISOString(),customerVisible:false}));return {s,job,context:{jobId:job.id}};}
@@ -59,4 +60,28 @@ test('istisna ve son kontrolü ekleme talimatı otomatik tamamlama ile bozulmaz'
  const {s,job,context}=scenario();for(const i of job.inspections.slice(0,3))i.repair={note:'Onarım tamamlandı',by:'Test',at:new Date().toISOString()};
  const out=await completeForm(s,admin,{mode:'worklist',context,text:'Lastikler hariç hepsinin son kontrolleri sorunsuz'},model([row('i0',null),row('i1',null)]));assert.deepEqual((out.values.workRows as WorkRow[]).map(r=>r.inspectionId),['i0','i1']);
  const no=await completeForm(s,admin,{mode:'worklist',context,text:'Son kontrolleri ekleme'},model([row('i0',null)]));assert.deepEqual(no.values.workRows,[]);
+});
+
+test('kullanıcının aynen yazdığı kibar ve hatalı son kontrol talebi tüm bekleyen kayıtları hazırlar ve toplu komutlara aktarılır',async()=>{
+ const {s,job,context}=scenario();
+ for(const i of job.inspections.slice(0,3))i.repair={note:'Onarım tamamlandı',by:'Test',at:new Date().toISOString()};
+ job.inspections[1].repair!.verification={note:'Önceden kontrol edildi',by:'Test',at:new Date().toISOString()};
+ for(const text of ['son kontelleri de tamamlar mısın? uygun biçimde doldur','Son kontrelleri de tamamlar mısınız?','Son kontrolleri de tamamlar mısın? uygun biçimde doldur']){
+  const draft=await completeForm(s,admin,{mode:'worklist',context,text},model([]));
+  const rows=draft.values.workRows as WorkRow[];
+  assert.deepEqual(rows.map(r=>r.inspectionId),['i0','i2'],text);assert.ok(rows.every(r=>r.verificationNote&&!r.repairNote));
+  assert.match(draft.reply,/2 son kontrol taslağı/);
+  const change=(state:typeof s,actor:Actor)=>rows.reduce((next,r)=>captureVerification(next,actor,job.id,r.inspectionId,'verify',r.verificationNote!),state);
+  const commands=collect(change,s,admin);assert.equal(commands.length,2);assert.ok(commands.every(c=>c.name==='recordInspectionRepair'&&c.args[2]==='verify'));
+  let saved=s;for(const command of commands)saved=recordInspectionRepair(saved,admin,command.args[0] as string,command.args[1] as string,'verify',command.args[3] as string);
+  replay(change,saved,admin);assert.ok(saved.jobs[0].inspections.slice(0,3).every(i=>i.repair?.verification));
+  assert.equal(saved.jobs[0].inspections[1].repair!.verification!.note,'Önceden kontrol edildi');
+ }
+});
+
+test('muayene sonucu hakkında gerçek soru veya yapılmadı ifadesi kibar kayıt isteği sayılmaz',async()=>{
+ const {s,job,context}=scenario();job.inspections[0].repair={note:'Onarım tamamlandı',by:'Test',at:new Date().toISOString()};
+ for(const text of ['Hepsinin son kontrolleri normal mi?','Son kontrolleri yapılmadı, kaydetme']){
+  const draft=await completeForm(s,admin,{mode:'worklist',context,text},model([row('i0',null)]));assert.deepEqual(draft.values.workRows,[],text);
+ }
 });
