@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { seed } from '../lib/seed';
 import {
-  addCustomer, addInspection, completeInspection, addNote, addVehicle, allowedMoves, amountDue, balance, confirmAppointment, createEstimateDraft, decideEstimate,
+  addCustomer, addInspection, completeInspection, updateInspectionResult, addNote, addVehicle, allowedMoves, amountDue, balance, confirmAppointment, createEstimateDraft, decideEstimate,
   deliverJob, estimateTotals, evaluateVisit, lineTotals, logReminder, moveJob, openJob, portalView, recordInspectionRepair, recordInspectionRepairWithParts, recordPayment, recordStockMovement, requestAppointment, sendEstimate, stockBalance,
   setAppointmentStatus, toggleInspectionVisibility, updateCustomer, upsertLine, can,
 } from '../lib/rules';
@@ -113,7 +113,7 @@ test('ön değerlendirme, teknisyen sonucu ve onarım aynı kontrol kaydında il
   assert.equal(checked.repair, undefined);
   assert.equal(checked.actionNote, 'Kutup başları temizlendi');
   s = toggleInspectionVisibility(s, advisor, id, brake.id);
-  assert.equal(portalView(s, ayse).jobs[0].inspections[0].id, brake.id);
+  assert.ok(!portalView(s, ayse).jobs[0].inspections.some(i=>i.id===brake.id));
 });
 
 test('bulgu onarımı ve son kontrol ayrı kaydedilir, ilk sonuç korunur', () => {
@@ -357,4 +357,17 @@ test('örnek veri tutarlıdır: açık iş emri olan araçlarda tekrar yok, bekl
   assert.equal(new Set(open.map(j => j.vehicleId)).size, open.length);
   const view = portalView(s, ayse);
   assert.ok(view.jobs.some(j => j.estimates.at(-1)?.status === 'Gönderildi'));
+});
+
+test('kontrol sonucu sonradan düzeltilir, onarım korunur, düzeltme geçmişe yazılır',()=>{
+ let s=walkIn(base());const id=s.jobs[0].id;
+ s=addInspection(s,tech,id,{item:'Fren hidroliği',result:'Takip edilmeli',note:'Kontrolde seviye düşük',customerVisible:true},clock);
+ const check=s.jobs[0].inspections[0];s=recordInspectionRepair(s,tech,id,check.id,'repair','Hidrolik yenilendi',clock);
+ const repair=s.jobs[0].inspections[0].repair;
+ s=updateInspectionResult(s,tech,id,check.id,'Uygun','Onarım sonrası seviye normal','',clock);
+ assert.deepEqual(s.jobs[0].inspections[0].repair,repair);assert.equal(s.jobs[0].inspections[0].result,'Uygun');assert.match(s.jobs[0].history.at(-1)!.note,/Takip edilmeli → Uygun/);
+ s=updateInspectionResult(s,tech,id,check.id,'Takip edilmeli','Yeniden gözlem gerekiyor','',clock);assert.equal(s.jobs[0].inspections[0].result,'Takip edilmeli');
+ assert.throws(()=>updateInspectionResult(s,otherTech,id,check.id,'Acil','Kontrol edildi','',clock),/atanan/);
+ assert.throws(()=>updateInspectionResult(s,ayse,id,check.id,'Acil','Kontrol edildi','',clock),/yetkiniz/);
+ const closed={...s,jobs:s.jobs.map(j=>({...j,status:'Teslim edildi' as const}))};assert.throws(()=>updateInspectionResult(closed,tech,id,check.id,'Acil','Kontrol edildi','',clock),/Kapanmış/);
 });

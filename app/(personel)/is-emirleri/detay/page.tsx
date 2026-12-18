@@ -23,7 +23,7 @@ import { DamageMap, DeliveryForm, EvaluationForm, FuelGauge, LineForm } from '@/
 import {ChecklistAssistant} from '@/components/checklist-assistant';
 import { FormAssistant } from '@/components/form-assistant';
 import {
-  addInspection, completeInspection, allowedMoves, amountDue, amountPaid, approvedEstimate, balance, can, createEstimateDraft, decideEstimate, estimateTotals,
+  addInspection, completeInspection, updateInspectionResult, allowedMoves, amountDue, amountPaid, approvedEstimate, balance, can, createEstimateDraft, decideEstimate, estimateTotals,
   latestEstimate, lineTotals, moveJob, reassignJob, removeLine, sendEstimate, serviceName, setEstimateNote, staffName, technicians, toggleInspectionVisibility, insuranceBalances,
 } from '@/lib/commands';
 import { generateTechnicalDraft, type Suggestion } from '@/lib/advisor';
@@ -177,7 +177,7 @@ function Inspections({ job, onOpenRepair }: { job: Job; onOpenRepair: (inspectio
   const [entryVersion, setEntryVersion] = useState(0);
   const [draft, setDraft] = useState<(ReturnType<typeof generateTechnicalDraft> & { causes?: string[]; ai?: boolean; notice?: string }) | null>(null);
   const [recordingId, setRecordingId] = useState<string | null>(null);
-  const recording = job.inspections.find(i => i.id === recordingId && inspectionPending(i));
+  const recording = job.inspections.find(i => i.id === recordingId);
   const pendingCount = job.inspections.filter(inspectionPending).length;
   const [thinking, setThinking] = useState(false);
   const [picked, setPicked] = useState<Set<number>>(new Set());
@@ -219,15 +219,16 @@ function Inspections({ job, onOpenRepair }: { job: Job; onOpenRepair: (inspectio
   }
 
   return <div className="stack">
-    <Card title="Kontrol listesi" sub={`${job.inspections.length - pendingCount} sonuç kaydedildi · ${pendingCount} kontrol bekliyor`} flush>
+    <div className="banner"><span><strong>Kontrol ≠ onarım.</strong> Kontrol listesi aracın incelenen noktalarıdır. Uygun: sorun görülmedi. Takip edilmeli: izlenecek bulgu var. Acil: öncelikli müdahale gerekiyor. Yalnız gerçekten yapılan tamirler Onarım / son kontrol bölümünde sayılır. Yeni tamamlanan kontrol sonuçları müşteri raporuna dahil edilir; taslak öneriler muayeneden önce rapora girmez.</span></div>
+    <Card title="Kontrol listesi" sub={`${job.inspections.length} kontrol noktası · ${job.inspections.length - pendingCount} sonuç kaydedildi · ${pendingCount} kontrol bekliyor · ${job.inspections.filter(i=>i.repair).length} onarım kaydı`} flush>
       {job.inspections.length ? <div className="table-wrap"><table className={`table ${styles.checklist}`}>
-        <thead><tr><th>Kontrol maddesi</th><th>Muayene sonucu</th><th>İşlem durumu</th><th>Müşteri</th></tr></thead>
+        <thead><tr><th>Kontrol maddesi</th><th>Muayene sonucu</th><th>İşlem durumu</th><th>Müşteri raporu</th></tr></thead>
         <tbody>{job.inspections.map(i => {
           const pending = inspectionPending(i);
           return <tr key={i.id}>
           <td><strong>{i.item}</strong>
             <div className={styles.rowActions}>
-              {pending && writable && <Button size="sm" variant="primary" onClick={() => setRecordingId(i.id)}>Sonuç kaydet</Button>}
+              {writable && <Button size="sm" variant={pending ? "primary" : "default"} onClick={() => setRecordingId(i.id)}>{pending ? "Sonuç kaydet" : "Sonucu düzenle"}</Button>}
               <InspectionPhoto id={i.id} hasPhoto={!!i.photoPath} writable={writable} />
             </div>
             {pending && <small className="cell-sub">{suggestionPriority[i.result]}{i.note && ` · ${i.note}`}</small>}
@@ -245,7 +246,7 @@ function Inspections({ job, onOpenRepair }: { job: Job; onOpenRepair: (inspectio
             {i.actionNote && <small className="cell-sub">{i.actionNote}</small>}
             {(inspectionIssue(i) || i.repair) && <div><Button size="sm" variant="link" onClick={() => onOpenRepair(i.id)}>Onarım ayrıntısı</Button></div>}
           </td>
-          <td>{pending ? <span className="small muted">Gizli</span> : can(actor, 'estimate.write') ? <button className={'vis-toggle ' + (i.customerVisible ? 'on' : '')} onClick={() => run((s, a) => toggleInspectionVisibility(s, a, job.id, i.id), i.customerVisible ? 'Bulgu müşteriden gizlendi' : 'Bulgu müşteriye açıldı', job.no)} aria-label={i.customerVisible ? 'Müşteriye açık' : 'Yalnız personel'}><Icon name={i.customerVisible ? 'eye' : 'eyeoff'} size={14} />{i.customerVisible ? 'Açık' : 'Gizli'}</button> : <span className="small muted">{i.customerVisible ? 'Açık' : 'Gizli'}</span>}</td>
+          <td>{pending ? <span className="small muted">Muayene bekleniyor</span> : can(actor, 'estimate.write') ? <button className={'vis-toggle ' + (i.customerVisible ? 'on' : '')} onClick={() => run((s, a) => toggleInspectionVisibility(s, a, job.id, i.id), i.customerVisible ? 'Bulgu servis içi olarak işaretlendi' : 'Bulgu müşteri raporuna eklendi', job.no)} aria-label={i.customerVisible ? 'Müşteriye açık' : 'Yalnız personel'}><Icon name={i.customerVisible ? 'eye' : 'eyeoff'} size={14} />{i.customerVisible ? 'Rapora dahil' : 'Servis içi'}</button> : <span className="small muted">{i.customerVisible ? 'Rapora dahil' : 'Servis içi'}</span>}</td>
         </tr>;
         })}</tbody>
       </table></div> : <Empty icon="clipboard" title="Henüz kontrol maddesi eklenmedi" />}
@@ -302,28 +303,28 @@ const suggestionPriority: Record<InspectionResult, string> = {
 function InspectionResultForm({ job, inspection, onClose }: { job: Job; inspection: Inspection; onClose: () => void }) {
   const { run } = useApp();
   const { busy, error, submit } = useFormRunner();
-  return <Modal open title="Kontrol sonucunu kaydet" onClose={onClose}>
+  return <Modal open title={inspectionPending(inspection) ? "Kontrol sonucunu kaydet" : "Kontrol sonucunu düzenle"} onClose={onClose}>
     <form className="form" onSubmit={event => {
       event.preventDefault();
       if (busy) return;
       const data = new FormData(event.currentTarget);
       const result = String(data.get('result')) as InspectionResult;
       const note = String(data.get('note'));
-      submit(() => run((s, a) => completeInspection(s, a, job.id, inspection.id, result, note, String(data.get('actionNote'))), 'Kontrol sonucu kaydedildi', job.no), onClose);
+      submit(() => run((s, a) => updateInspectionResult(s, a, job.id, inspection.id, result, note, String(data.get('actionNote'))), 'Kontrol sonucu kaydedildi', job.no), onClose);
     }}>
       <p><strong>{inspection.item}</strong></p>
       <FormError error={error} />
       <FormAssistant mode="inspection" context={{ jobId: job.id, inspectionId: inspection.id }} current={{ item: inspection.item }} placeholder="Ör. Kontrol tamamlandı, ölçüm normal, sorun görülmedi. Yapılan işlemi ve sonucu belirtin." />
       <Field label="Muayene sonucu" hint="Acil bulguyu kaydettiğinizde atölye önceliğini servis danışmanı ayrıca değerlendirebilir.">
-        <select name="result" required defaultValue="">
+        <select name="result" required defaultValue={inspectionPending(inspection) ? "" : inspection.result}>
           <option value="" disabled>Sonuç seçin</option>
           <option value="Uygun">Uygun · sorun görülmedi</option>
           <option value="Takip edilmeli">Takip edilmeli · bulgu takip veya işlem gerektiriyor</option>
           <option value="Acil">Acil · bulgu öncelikli müdahale gerektiriyor</option>
         </select>
       </Field>
-      <Field label="Ölçüm / gözlem"><textarea name="note" rows={3} required minLength={3} maxLength={600} placeholder="Ör. OBD taraması yapıldı, arıza kodu görülmedi." /></Field>
-      <Field label="Kontrol sırasında yapılan işlem (isteğe bağlı)"><input name="actionNote" maxLength={300} placeholder="Ör. Lastik basınçları ayarlandı." /></Field>
+      <Field label="Ölçüm / gözlem"><textarea name="note" rows={3} required minLength={3} maxLength={600} defaultValue={inspectionPending(inspection) ? "" : inspection.note} placeholder="Ör. OBD taraması yapıldı, arıza kodu görülmedi." /></Field>
+      <Field label="Kontrol sırasında yapılan işlem (isteğe bağlı)"><input name="actionNote" maxLength={300} defaultValue={inspection.actionNote ?? ""} placeholder="Ör. Lastik basınçları ayarlandı." /></Field>
       <div className="form-actions"><Button onClick={onClose}>Vazgeç</Button><Button type="submit" variant="primary" disabled={busy}>Sonucu kaydet</Button></div>
     </form>
   </Modal>;

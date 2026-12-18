@@ -44,6 +44,7 @@ const specs: Record<Command['name'], Check[]> = {
   moveJob: [str, statuses, optional(str)], reassignJob: [str, str],
   addInspection: [str, object({ item: str, result: one('Uygun', 'Takip edilmeli', 'Acil'), note: str, actionNote: optional(str), customerVisible: bool, source: optional(one('Teknisyen', 'Ön değerlendirme')) })],
   completeInspection: [str, str, one('Uygun', 'Takip edilmeli', 'Acil'), str, str],
+  updateInspectionResult: [str, str, one('Uygun', 'Takip edilmeli', 'Acil'), str, str],
   recordInspectionRepair: [str, str, one('repair', 'verify'), str],
   recordInspectionRepairWithParts: [str, str, str, list(object({ itemId: str, quantity: num }))],
   toggleInspectionVisibility: [str, str], createEstimateDraft: [str],

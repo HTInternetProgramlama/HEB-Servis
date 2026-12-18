@@ -347,8 +347,25 @@ export function completeInspection(state: State, actor: Actor, jobId: string, in
   ensure(text.length >= 3 && text.length <= 600, 'Ölçüm veya gözlem 3–600 karakter olmalı.');
   const actionNote = action.trim();
   ensure(actionNote.length <= 300, 'İşlem açıklaması en fazla 300 karakter olabilir.');
-  const recorded: Inspection = { ...inspection, result, note: text, actionNote: actionNote || undefined, source: 'Teknisyen', customerVisible: false, by: actor.name, ...stamp(clock) };
+  const recorded: Inspection = { ...inspection, result, note: text, actionNote: actionNote || undefined, source: 'Teknisyen', customerVisible: true, by: actor.name, ...stamp(clock) };
   return patchJob(state, jobId, j => ({ ...j, inspections: j.inspections.map(i => i.id === inspectionId ? recorded : i) }));
+}
+
+export function updateInspectionResult(state: State, actor: Actor, jobId: string, inspectionId: string, result: InspectionResult, note: string, action: string, clock = new Date()): State {
+  need(actor, 'inspection.write');
+  const job = findJob(state, jobId);
+  ensure(assigned(actor, job), 'Yalnız size atanan iş emirlerini güncelleyebilirsiniz.');
+  ensure(!['Teslim edildi', 'İptal'].includes(job.status), 'Kapanmış iş emrinde kontrol sonucu değiştirilemez.');
+  const inspection = job.inspections.find(i => i.id === inspectionId);
+  ensure(inspection, 'Kontrol maddesi bulunamadı.');
+  if (inspectionPending(inspection)) return completeInspection(state, actor, jobId, inspectionId, result, note, action, clock);
+  ensure(inspectionResults.includes(result), 'Geçerli bir kontrol sonucu seçin.');
+  ensure(note.trim().length >= 3 && note.trim().length <= 600, 'Ölçüm veya gözlem 3–600 karakter olmalı.');
+  ensure(action.trim().length <= 300, 'İşlem açıklaması en fazla 300 karakter olabilir.');
+  return patchJob(state, jobId, j => ({ ...j,
+    inspections: j.inspections.map(i => i.id === inspectionId ? { ...i, result, note: note.trim(), actionNote: action.trim() || undefined, customerVisible: true, by: actor.name, ...stamp(clock) } : i),
+    history: [...j.history, {status:j.status, at:nowIso(clock), by:actor.name, note:`Kontrol sonucu düzeltildi: ${inspection.item}; ${inspection.result} → ${result}. Önceki gözlem: ${inspection.note}. Yeni gözlem: ${note.trim()}`}],
+  }));
 }
 
 export function recordInspectionRepair(state: State, actor: Actor, jobId: string, inspectionId: string, step: InspectionRepairStep, note: string, clock = new Date()): State {

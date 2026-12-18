@@ -31,7 +31,7 @@ export function InspectionRepairs({ job, selectedId, onSelect, onOpenChecklist }
   }
 
   return <div className={styles.layout}>
-    <Card title="Onarım ve takip" sub="Muayene bulguları ve kaydedilen onarımlar" flush>
+    <Card title="Onarım ve takip" sub={`${job.inspections.length} kontrol noktası · ${job.inspections.filter(i=>i.repair).length} yapılan onarım. Her kontrolde tamir gerekmez.`} flush>
       <ul className={styles.findings}>
         {findings.map(inspection => <li key={inspection.id}>
           <button type="button" aria-pressed={inspection.id === selected.id} onClick={() => onSelect(inspection.id)}>

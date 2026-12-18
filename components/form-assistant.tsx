@@ -62,7 +62,10 @@ export function FormAssistant({ mode, current = {}, context = {}, onApply, place
     abort.current?.abort(); abort.current = new AbortController();
     const controller = abort.current;
     const source = text.trim(), form = root.current?.closest('form') ?? null;
-    const requestedValues = readForm(form, mode, live.current.current);
+    const formValues = readForm(form, mode, live.current.current), requestedValues = {...formValues};
+    if(draft) for(const [key,value] of Object.entries(draft.values)) {
+      if(JSON.stringify(formValues[key]??'')===JSON.stringify(draftBase.current[key]??''))requestedValues[key]=value;
+    }
     const requestedContext = JSON.stringify(live.current.context);
     setBusy(true); setError(''); setApplied(false);
     try {
@@ -71,7 +74,7 @@ export function FormAssistant({ mode, current = {}, context = {}, onApply, place
       const result = await response.json();
       if (number !== requestNo.current || requestedContext !== JSON.stringify(live.current.context)) return;
       if (!response.ok) throw new Error(result.error ?? 'Taslak hazırlanamadı.');
-      draftBase.current = requestedValues;
+      draftBase.current = formValues;
       setDraft(result); setCheck(undefined); setMessages(previous => [...previous, { role: 'user' as const, text: source }, { role: 'assistant' as const, text: String(result.reply) }].slice(-8)); setText('');
     } catch (err) { if (number === requestNo.current && !controller.signal.aborted) setError(err instanceof Error ? err.message : 'İstek tamamlanamadı.'); }
     finally { if (number === requestNo.current) setBusy(false); }

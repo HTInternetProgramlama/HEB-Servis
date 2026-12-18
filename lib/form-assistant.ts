@@ -3,6 +3,7 @@ import type { Damage, State } from './types';
 export const formModes = ['customer', 'vehicle', 'intake', 'appointment', 'checklist', 'inspection', 'repair', 'verify', 'insurance', 'line', 'payment', 'delivery', 'note', 'stock', 'movement'] as const;
 export type FormMode = typeof formModes[number];
 export type FormValues = Record<string, unknown>;
+export interface ChecklistRow { inspectionId:string; result:'Uygun'|'Takip edilmeli'|'Acil'; note:string; actionNote:string }
 export interface FormContext { jobId?: string; inspectionId?: string; customerId?: string; vehicleId?: string; appointmentId?: string; itemId?: string; editing?: boolean }
 export interface FormIssue { field: string; label: string; message: string }
 export interface FormDraft {
@@ -10,7 +11,7 @@ export interface FormDraft {
   summary: { field: string; label: string; value: string }[]; recommendations: string[];
   at: string; revision?: number; sources?: string[]; ai: boolean; engine: string; notice?: string;
 }
-export interface FormField { label: string; type?: 'number' | 'boolean' | 'damages' | 'parts' | 'list'; required?: boolean; max?: number; options?: readonly string[] }
+export interface FormField { label: string; type?: 'number' | 'boolean' | 'damages' | 'parts' | 'list' | 'checks'; required?: boolean; max?: number; options?: readonly string[] }
 const f = (label: string, extra: Omit<FormField, 'label'> = {}): FormField => ({ label, ...extra });
 const vehicleFields = {
   plate: f('Plaka', { required: true, max: 12 }), brand: f('Marka', { required: true, max: 40 }), model: f('Model / motor', { required: true, max: 40 }),
@@ -31,7 +32,7 @@ export const formFields: Record<FormMode, Record<string, FormField>> = {
     plate: vehicleFields.plate, brand: vehicleFields.brand, model: vehicleFields.model, year: vehicleFields.year, vehicleFuel: vehicleFields.fuel, transmission: vehicleFields.transmission, color: vehicleFields.color, vin: vehicleFields.vin,
   },
   appointment: { customerId: f('Müşteri', { required: true }), vehicleId: f('Araç', { required: true }), serviceId: f('Hizmet', { required: true }), duration: f('Süre (dk)', { type: 'number', required: true }), date: f('Randevu tarihi', { required: true }), time: f('Randevu saati', { required: true }), resourceId: f('Servis alanı', { required: true }), note: f('Talep / şikâyet', { max: 500 }), source: f('Talep kanalı', { options: ['Telefon', 'Şube', 'Portal'] }), earlier: f('Erken randevu isteği', { type: 'boolean' }), earlierReason: f('Erken randevu gerekçesi', { max: 300 }) },
-  checklist: { result: f('Seçilen kontrollerin ortak sonucu', {required:true,options:['Uygun','Takip edilmeli','Acil']}), note:f('Ortak kontrol gözlemi',{required:true,max:600}) },
+  checklist: { checks:f('Kontrol sonuçları',{required:true,type:'checks'}) },
   inspection: { item: f('Kontrol maddesi', { required: true, max: 120 }), result: f('Muayene sonucu', { required: true, options: ['Uygun', 'Takip edilmeli', 'Acil'] }), note: f('Bulgu açıklaması', { max: 600 }), actionNote: f('Kontrolde yapılan işlem', { max: 300 }), visible: f('Müşteriye açık', { type: 'boolean' }) },
   repair: { note: f('Yapılan onarım', { required: true, max: 300 }), parts: f('Kullanılan stok parçaları', { type: 'parts' }) },
   verify: { note: f('Yapılan son kontrol ve sonucu', { required: true, max: 300 }) },
@@ -84,6 +85,7 @@ export function formIssues(mode: FormMode, values: FormValues): { missing: FormI
 export function draftSummary(mode: FormMode, values: FormValues, state?: State) {
   return Object.entries(values).filter(([key, value]) => key in formFields[mode] && value != null && value !== '').map(([key, value]) => {
     let shown = typeof value === 'boolean' ? value ? 'Evet' : 'Hayır' : String(value);
+    if (key === 'checks' && Array.isArray(value)) return {field:key,label:formFields[mode][key].label,value:(value as ChecklistRow[]).map(row=>`${state?.jobs.flatMap(j=>j.inspections).find(i=>i.id===row.inspectionId)?.item ?? 'Kontrol'}: ${row.result} — ${row.note}`).join(' · ')};
     if (Array.isArray(value)) shown = key === 'damages' ? (value as Damage[]).map(d => `${d.area}: ${d.kind}${d.note ? ` (${d.note})` : ''}`).join(' · ') || 'Hasar yok' : key === 'parts' ? value.map(p => `${state?.repairStock?.find(s => s.id === p.itemId)?.name ?? state?.stockItems?.find(s => s.id === p.itemId)?.name ?? 'Parça'} × ${p.quantity}`).join(' · ') : value.join(' · ');
     if (state && key.endsWith('Id')) shown = state.customers.find(v => v.id === value)?.name ?? state.vehicles.find(v => v.id === value)?.plate ?? state.users.find(v => v.id === value)?.name ?? state.settings.services.find(v => v.id === value)?.name ?? state.settings.resources.find(v => v.id === value)?.name ?? state.catalog.find(v => v.id === value)?.name ?? state.jobs.find(v => v.id === value)?.no ?? shown;
     return { field: key, label: formFields[mode][key].label, value: shown };

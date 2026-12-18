@@ -28,6 +28,7 @@ export const workflowPolicy = {
   autoProgress:'Müşteri onayı personel tarafından veya portaldan kaydedilince decideEstimate iş emrini otomatik İşlemde yapar. Kaydedilmiş müşteri kararı olmadan onarım aşamasına geçilmez.',
   rejection:'Ek teklif reddedilse de önceki onaylı kapsam varsa o kapsamla devam edilebilir. Hiç onaylı kapsam yoksa danışman/yönetici işlemsiz teslime hazırlayabilir.',
   notification:'Teklifi müşteri onayına göndermek, otomatik SMS/e-posta göndermez; danışman paylaşım ekranından müşteriye iletir.',
+  inspection:'Kontrol listesi incelenen noktaları sayar; onarım sayısı sadece kaydedilen tamirlerdir. Uygun sorun görülmedi, Takip edilmeli izlenecek bulgu, Acil öncelikli müdahale demektir. Sonucu düzenle ile kayıtlı muayene sonucu düzeltilebilir; değişiklik geçmişe yazılır, onarım silinmez. Yeni tamamlanan sonuçlar varsayılan müşteri raporuna dahildir. Muayenesi yapılmamış öneriler rapora dahil edilmez. Servis içi notlar müşteri raporundan ayrı tutulabilir. Fotoğrafın paylaşımı ayrıca yönetilir.',
   stages:workflowStages,
 };
 export function jobMoveLabel(status:JobStatus,from:JobStatus) {

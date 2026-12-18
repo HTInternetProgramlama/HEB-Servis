@@ -170,8 +170,8 @@ test('ikinci mesaj yeni bilgiyi tamamlar; önceki kullanıcı bilgileri korunur'
 
 test('kontrol listesi kullanıcı normal sonucu doğruladığında taslak hazırlar; kayıtları değiştirmez',async()=>{
  const s=seed(),job=s.jobs[0],before=JSON.stringify(s);
- const out=await completeForm(s,admin,{mode:'checklist',context:{jobId:job.id},text:'Tüm her şey tamamlandı. Her şey normale döndürüldü. Uygun cümlelerle yaz.'},async()=>{throw Error('Bu taslak için model gerekmez');});
- assert.equal(out.values.result,'Uygun');assert.match(String(out.values.note),/Kontrol tamamlandı/);assert.equal(out.missing.length,0);assert.equal(JSON.stringify(s),before);
+ const out=await completeForm(s,admin,{mode:'checklist',context:{jobId:job.id},text:'Tüm her şey tamamlandı. Her şey normale döndürüldü. Uygun cümlelerle yaz.'},offline);
+ assert.ok((out.values.checks as any[]).length);assert.ok((out.values.checks as any[]).every(r=>r.result==='Uygun'));assert.match((out.values.checks as any[])[0].note,/Kontrol tamamlandı/);assert.equal(out.missing.length,0);assert.equal(JSON.stringify(s),before);
  for(const text of ['Kontrol listesindeki her şeyi doldur','Kontroller yapılmadı, normal yaz','Hepsi normal mi?','Hepsi normal ama fren arızası var']){
  const blank=await completeForm(s,admin,{mode:'checklist',context:{jobId:job.id},text},offline);assert.equal(blank.values.result,undefined,text);assert.ok(blank.missing.length);}
  const tech={userId:'unassigned',name:'Diğer',role:'technician' as const};await assert.rejects(()=>completeForm(s,tech,{mode:'checklist',context:{jobId:job.id},text:'Hepsi normal'},offline));
