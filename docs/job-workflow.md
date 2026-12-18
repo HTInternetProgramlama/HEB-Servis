@@ -8,8 +8,8 @@
 | İnceleniyor | Teknisyen kontrol sonuçlarını kaydeder. Danışman/yönetici teklif hazırlayıp Teklifi onaya aç der. |
 | Onay bekliyor | Portal zorunlu değildir. Telefon veya sözlü/yüz yüze alınan müşteri kararını danışman/yönetici ya da yalnız o işe atanmış teknisyen, kanal ve görüşme açıklamasıyla kaydeder. |
 | İşlemde | Teklif onayı kaydedildiğinde otomatik açılır. Teknisyen onarım, stok kullanımı ve kontrol kayıtlarını girer. |
-| Son kontrol | Teknisyen son kontrol sonucunu kaydeder; danışman/yönetici teslime hazırlığı ilerletir. |
-| Teslime hazır | Danışman/yönetici tahsilat ve teslimi yapar. Açık bakiyeyle teslim yönetici ve gerekçe gerektirir. |
+| Son kontrol | Teknisyen son kontrol sonucunu kaydeder; atanan teknisyen veya danışman/yönetici teslime hazırlığı ilerletir. |
+| Teslime hazır | Tahsilatı danışman/yönetici yapar; atanan teknisyen de bakiyesi kapanmış aracı teslim edebilir. Açık bakiyeyle teslim yönetici ve gerekçe gerektirir. |
 | Teslim edildi | Kayıt kapanır; servis formu ve geçmiş görüntülenir. |
 
 Ek teklif reddedildiğinde önceki onaylı kapsam varsa o kapsamla devam edilebilir. İlk teklif reddedilmiş ve onaylı kapsam yoksa danışman/yönetici yeni teklif hazırlayabilir veya işlemsiz teslime hazırlayabilir. Teklifi onaya açmak, teklif sürümünü müşteri kararına hazırlar; portalı açma zorunluluğu yoktur. Portal bağlantısı paylaşımı ayrı, isteğe bağlı düğmedir. Otomatik SMS/e-posta gönderilmez.

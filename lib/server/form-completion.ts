@@ -98,7 +98,7 @@ export function parseLocalForm(mode: FormMode, raw: string, s: State): FormValue
 }
 
 function modePermission(actor: Actor, mode: FormMode, context: FormContext, s: State) {
-  const permission = ({ customer: 'customer.write', vehicle: 'vehicle.write', intake: 'job.create', appointment: 'appointment.manage', inspection: 'inspection.write', repair: 'inspection.write', verify: 'inspection.write', insurance: 'payment.write', line: 'estimate.write', payment: 'payment.write', delivery: 'payment.write', note: 'note.write', stock: 'stock.write', movement: 'stock.write' } as const)[mode];
+  const permission = ({ customer: 'customer.write', vehicle: 'vehicle.write', intake: 'job.create', appointment: 'appointment.manage', inspection: 'inspection.write', repair: 'inspection.write', verify: 'inspection.write', insurance: 'payment.write', line: 'estimate.write', payment: 'payment.write', delivery: 'delivery.write', note: 'note.write', stock: 'stock.write', movement: 'stock.write' } as const)[mode];
   if (!can(actor, permission) && !(mode === 'appointment' && actor.role === 'customer')) fail(403, 'Bu form asistanına erişim yetkiniz yok.');
   for (const [key, records] of [['jobId', s.jobs], ['vehicleId', s.vehicles], ['customerId', s.customers], ['appointmentId', s.appointments]] as const) if (context[key] && !records.some(row => row.id === context[key])) fail(404, 'Seçili kayıt bulunamadı veya erişiminiz yok.');
   if (['inspection', 'repair', 'verify', 'insurance', 'line', 'payment', 'delivery'].includes(mode) && !context.jobId) fail(400, 'Bu form için iş emri bağlamı gerekli.');

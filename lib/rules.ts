@@ -16,7 +16,7 @@ function ensure(condition: unknown, message: string): asserts condition { if (!c
 
 export type Permission =
   | 'customer.write' | 'vehicle.write' | 'appointment.manage' | 'job.create' | 'job.status' | 'inspection.write'
-  | 'estimate.write' | 'estimate.decide' | 'payment.write' | 'payment.read' | 'note.read' | 'note.write'
+  | 'estimate.write' | 'estimate.decide' | 'delivery.write' | 'payment.write' | 'payment.read' | 'note.read' | 'note.write'
   | 'evaluation.write' | 'reports.read' | 'reminder.write' | 'catalog.write' | 'settings.write' | 'staff.write'
   | 'audit.read' | 'staff.area' | 'stock.read' | 'stock.write' | 'award.read' | 'award.write';
 
@@ -29,6 +29,7 @@ const matrix: Record<Permission, Role[]> = {
   'inspection.write': ['admin', 'advisor', 'technician'],
   'estimate.write': ['admin', 'advisor'],
   'estimate.decide': ['admin', 'advisor', 'technician', 'customer'],
+  'delivery.write': ['admin', 'advisor', 'technician'],
   'payment.write': ['admin', 'advisor'],
   'payment.read': ['admin', 'advisor'],
   'note.read': ['admin', 'advisor'],
@@ -253,7 +254,7 @@ export const transitions: Record<JobStatus, JobStatus[]> = {
   'Teslim edildi': [],
   'İptal': [],
 };
-const technicianMoves: JobStatus[] = ['İnceleniyor', 'İşlemde', 'Parça bekliyor', 'Son kontrol'];
+const technicianMoves: JobStatus[] = ['İnceleniyor', 'İşlemde', 'Parça bekliyor', 'Son kontrol', 'Teslime hazır'];
 
 export function latestEstimate(job: Job) { return job.estimates.at(-1) }
 export function approvedEstimate(job: Job) { return [...job.estimates].reverse().find(e => e.status === 'Onaylandı') }
@@ -572,8 +573,9 @@ export function recordPayment(state: State, actor: Actor, jobId: string, input: 
   return patchJob(state, jobId, j => ({ ...j, payments: [...j.payments, payment] }));
 }
 export function deliverJob(state: State, actor: Actor, jobId: string, input: { note: string; nextServiceDate: string; nextServiceKm: number; allowBalance: boolean }, clock = new Date()): State {
-  need(actor, 'payment.write');
+  need(actor, 'delivery.write');
   const job = findJob(state, jobId);
+  ensure(assigned(actor, job), 'Yalnız size atanan işlerde işlem yapabilirsiniz.');
   ensure(job.status === 'Teslime hazır', 'Yalnız teslime hazır araçlar teslim edilebilir.');
   const open = balance(job);
   if (open > 0) {

@@ -167,7 +167,7 @@ function Widget({ state, actor }: { state: State; actor: Actor }) {
       </div>
       {started && <div className="asst-quick">{chips.slice(0, 4).map(c => <button type="button" key={c.id} onClick={() => runIntent(c.id, c.label)}>{c.label}</button>)}</div>}
       <form className="asst-input" onSubmit={e => { e.preventDefault(); void send() }}>
-        <input ref={input} id="asst-text" value={text} onChange={e => setText(e.target.value)} maxLength={300} placeholder={actor.role === 'customer' ? 'Sorunuzu yazın, ör. aracım ne zaman hazır?' : 'Sorunuzu yazın, ör. 34 ABC 123 ne durumda?'} aria-label="Yardım masasına mesaj" />
+        <input ref={input} id="asst-text" value={text} onChange={e => setText(e.target.value)} maxLength={12000} placeholder={actor.role === 'customer' ? 'Sorunuzu yazın, ör. aracım ne zaman hazır?' : 'Sorunuzu yazın, ör. 34 ABC 123 ne durumda?'} aria-label="Yardım masasına mesaj" />
         <button type="submit" className="btn primary sm" disabled={busy || text.trim().length < 2}>Gönder</button>
       </form>
       </>}

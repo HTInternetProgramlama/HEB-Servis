@@ -64,7 +64,7 @@ export function InspectionRepairs({ job, selectedId, onSelect, onOpenChecklist }
               </li>)}
             </ul>}
           </div> : <div>
-            <h3>Onarım</h3>
+            <h3>Onarım kaydı</h3><p className="small muted">Aşamayı Son kontrol olarak değiştirmek onarım kaydı oluşturmaz. Yapılan işlemi aşağıdan ayrıca kaydedin.</p>
             {writable ? <WorkForm key={selected.id + '-repair'} job={job} inspection={selected} step="repair" />
               : <p className="muted small">Onarım kaydı yok.</p>}
           </div>}

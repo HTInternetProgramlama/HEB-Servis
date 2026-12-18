@@ -68,7 +68,7 @@ function JobDetail() {
       actions={<>
         <Link className="btn" href={detailHref('/araclar/detay', vehicle.id)}><Icon name="car" size={15} />Araç dosyası</Link>
         {moves.filter(m => m !== 'İptal').map(m => <Button key={m} variant="primary" onClick={() => doMove(m)}>{jobMoveLabel(m,job.status)}<Icon name="arrow" size={14} /></Button>)}
-        {job.status === 'Teslime hazır' && can(actor, 'payment.write') && <Button variant="primary" icon="check" onClick={() => setModal('deliver')}>Teslim et</Button>}
+        {job.status === 'Teslime hazır' && can(actor, 'delivery.write') && <Button variant="primary" icon="check" onClick={() => setModal('deliver')}>Teslim et</Button>}
         {showMoney && balance(job) > 0 && <Button icon="wallet" onClick={() => setModal('payment')}>Tahsilat</Button>}
         {job.status === 'Teslim edildi' && can(actor, 'evaluation.write') && <Button icon="star" onClick={() => setModal('evaluate')}>Ziyareti değerlendir</Button>}
         <Link className="btn" href={detailHref('/servis-formu', job.id)} target="_blank"><Icon name="printer" size={15} />Servis formu</Link>
@@ -82,7 +82,7 @@ function JobDetail() {
       <div className="detail-main">
         <Tabs value={tab} onChange={setTab} items={[
           ['overview', 'Kabul bilgileri'], ['inspection', 'Kontrol listesi', job.inspections.length],
-          ['repair', 'Onarım', job.inspections.filter(i => i.repair).length], ['estimate', 'Teklif', job.estimates.length],
+          ['repair', 'Onarım / son kontrol', job.inspections.filter(i => i.repair).length], ['estimate', 'Teklif', job.estimates.length],
           ...(showMoney ? [['insurance', 'Sigorta / kasko'] as [Tab, string], ['payments', 'Tahsilat', job.payments.length] as [Tab, string, number]] : []), ['history', 'Durum geçmişi', job.history.length],
         ]} />
         {tab === 'overview' && <Overview job={job} />}

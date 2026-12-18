@@ -291,7 +291,7 @@ test('BK-07: randevu → kabul → bulgu → teklif → onay → işlem → son 
   s = sendEstimate(s, advisor, id, clock);
   s = decideEstimate(s, ayse, id, s.jobs[0].estimates[0].id, 'Onaylandı', 'Portal', '', clock);
   s = moveJob(s, tech, id, 'Son kontrol', '', clock);
-  assert.throws(() => moveJob(s, tech, id, 'Teslime hazır', '', clock), /geçilemez/);
+  assert.equal(moveJob(s, tech, id, 'Teslime hazır', '', clock).jobs.find(j=>j.id===id)!.status, 'Teslime hazır');
   s = moveJob(s, advisor, id, 'Teslime hazır', '', clock);
   assert.throws(() => deliverJob(s, advisor, id, { note: '', nextServiceDate: '2100-01-01', nextServiceKm: 105000, allowBalance: false }, clock), /bakiye/);
   s = recordPayment(s, advisor, id, { key: 'p', amount: balance(s.jobs[0]), method: 'Kredi kartı', note: '' }, clock);

@@ -143,6 +143,7 @@ export type JobPriority = 'Normal' | 'Acil';
 export interface StatusEvent { status: JobStatus; at: string; by: string; note: string }
 
 export interface Job {
+  deliveryBalance?: number;
   insurance?: InsuranceClaim;
   id: string; no: string; appointmentId?: string; customerId: string; vehicleId: string; serviceId: string;
   advisorId: string; technicianId: string; status: JobStatus; intake: Intake; priority?: JobPriority;

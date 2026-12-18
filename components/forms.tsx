@@ -297,7 +297,7 @@ export function DeliveryForm({ open, onClose, job, onDone }: { open: boolean; on
   const { state, actor, run } = useApp();
   const { error, busy, submit } = useFormRunner();
   const next = suggestedNextService(state, job);
-  const open_ = balance(job);
+  const open_ = job.deliveryBalance ?? balance(job);
   return <Modal open={open} onClose={onClose} title="Araç teslimi" sub={job.no} width={520}>
     <form className="form" onSubmit={e => {
       e.preventDefault(); const f = new FormData(e.currentTarget);

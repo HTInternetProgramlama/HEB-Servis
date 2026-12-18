@@ -240,7 +240,7 @@ const CHAT_STYLE = 'Sohbet eder gibi doğal, samimi ama profesyonel konuş ve ö
 function conversation(raw: unknown, names: string[]): string {
   if (!Array.isArray(raw)) return '';
   const turns = raw.slice(-6).filter((t): t is { role: string; text: string } => !!t && typeof t === 'object' && ['user', 'assistant'].includes((t as { role?: unknown }).role as string) && typeof (t as { text?: unknown }).text === 'string')
-    .map(t => `${t.role === 'user' ? 'Kullanıcı' : 'Asistan'}: ${maskPersonal(t.text.slice(0, 400), names)}`);
+    .map(t => `${t.role === 'user' ? 'Kullanıcı' : 'Asistan'}: ${maskPersonal(t.text.slice(0, 12000), names)}`);
   return turns.length ? `Önceki konuşma (eskiden yeniye):\n${turns.join('\n')}\n\n` : '';
 }
 
@@ -273,7 +273,7 @@ function snapshotFacts(state: St) {
 }
 async function ask(actor: Actor, question: unknown, history?: unknown, aliases = false) {
   if (!can(actor, 'reports.read')) return fail(403, 'Bu işlem için yetkiniz yok.');
-  if (typeof question !== 'string' || question.trim().length < 2 || question.length > 500) return fail(400, 'Mesaj 2-500 karakter olmalı.');
+  if (typeof question !== 'string' || question.trim().length < 2 || question.length > 12000) return fail(400, 'Mesaj 2-12000 karakter olmalı.');
   const { state } = await readState();
   const facts = snapshotFacts(state);
   const knowledge = workshopKnowledge(visibleState(state, actor), actor, question.trim());
@@ -384,7 +384,7 @@ export function themeDiff(before: Branding, patch: Partial<Branding>) {
 }
 async function theme(actor: Actor, text: unknown, history?: unknown, current?: unknown) {
   if (!can(actor, 'settings.write')) return fail(403, 'Görünüm ayarlarını yalnız yönetici değiştirebilir.');
-  if (typeof text !== 'string' || text.trim().length < 3 || text.length > 300) return fail(400, 'Görünümü 3-300 karakterle tarif edin.');
+  if (typeof text !== 'string' || text.trim().length < 3 || text.length > 12000) return fail(400, 'Görünümü 3-300 karakterle tarif edin.');
   const local = parseThemeRequest(text);
   const words = text.trim().split(/\s+/).length;
   const understood = local.understood.length ? `Anlaşılan: ${local.understood.join(', ')}.` : '';
@@ -418,7 +418,7 @@ const GuideOut = z.object({
   label: z.string().describe('Yönlendirme düğmesi metni, en fazla 4 kelime; route null ise boş.'),
 });
 async function guide(actor: Actor, text: unknown, history?: unknown, aliases = false, pageContext?:unknown, previousRecord?:{vehicleId?:string;jobId?:string}) {
-  if (typeof text !== 'string' || text.trim().length < 2 || text.length > 300) return fail(400, 'Mesaj 2-300 karakter olmalı.');
+  if (typeof text !== 'string' || text.trim().length < 2 || text.length > 300) return fail(400, 'Mesaj 2-12000 karakter olmalı.');
   const { state } = await readState();
   const scoped = visibleState(state, actor);
   const page=guideRecordContext(scoped,actor,text,pageContext,previousRecord);

@@ -42,4 +42,4 @@ export interface Conversation extends ConversationSummary {
 
 export const conversationPageSize = 30;
 export const conversationTurnLimit = 50;
-export const messageLimit = (mode: ConversationMode) => mode === 'guide' ? 300 : mode === 'ask' ? 500 : 800;
+export const messageLimit = (mode: ConversationMode) => mode === 'guide' || mode === 'ask' ? 12000 : 3000;
